@@ -1,0 +1,53 @@
+dxf-acis Clean-Room Provenance and Attribution Notice
+=======================================================
+
+1. Clean-Room Implementation Provenance
+---------------------------------------
+The `dxf-acis` package (all files under `src/dxf_acis/` and `freecad_addon/`)
+is an original, clean-room implementation licensed under the GNU Lesser General
+Public License v2.1 or later (LGPL-2.1-or-later).
+
+This codebase was written from scratch using:
+- Publicly documented Autodesk DXF ASCII group-code specifications
+  (group codes 1, 3, 5, 310, 320, SECTION ACDSDATA, BLOCKS, ENTITIES, INSERT).
+- Published Spatial ACIS ASCII SAT and binary SAB file format token grammars
+  and standard mathematical B-Rep surface/curve formulations.
+- Standard computational geometry algorithms (Cox-de Boor NURBS evaluation,
+  2D hole bridging, ear-clipping triangulation, Lawson Delaunay flipping,
+  and OpenCASCADE / FreeCAD Part primitive/B-Spline APIs).
+
+This repository contains ZERO source code, headers, data tables, or derivative
+work from:
+- GNU LibreDWG (GPL-3.0)
+- InventorLoader (GPL-2.0)
+- Open Design Alliance (ODA) Teigha / Drawings SDK
+- Spatial Corp. ACIS proprietary SDKs or Autodesk ASM proprietary SDKs
+
+
+2. Test Fixture Provenance and Attributions (tests/fixtures/)
+-------------------------------------------------------------
+The real-world CAD test fixtures bundled in `tests/fixtures/` remain under
+their original upstream licenses and copyrights as documented in
+`tests/fixtures/MANIFEST.json`:
+
+- `mozman/ezdxf` (MIT License)
+  ezdxf_torus_r2000.dxf, ezdxf_torus_r2004.dxf, ezdxf_3dsolids.dxf,
+  ezdxf_sphere.dxf, ezdxf_uncommon.dxf
+- `aspose-cad/Aspose.CAD-for-.NET` (MIT License)
+  aspose_conic_pyramid.dxf
+- `jscad/sample-files` (MIT License)
+  jscad_acad2017_3Dshapes.dxf, jscad_acad2017_3Dlines.dxf,
+  jscad_acad2017_3Ddraw.dxf, jscad_acad2017_3Dboxes.dxf
+- `CanPixel/cuckoo` (MIT License)
+  cuckoo_region_sample.dxf
+- `ansys/example-data` (MIT License)
+  ansys_implant_rod.sat
+- `jeremytammik/tbc` (MIT License)
+  tbc_revit_solid.sat
+- `lkraider/vwx-rosetta` (Apache-2.0 License)
+  rosetta_nurbs_rational.sat, rosetta_extrude.asym.sat,
+  rosetta_nurbs.from_conversion.extrude.sat, rosetta_solid.cone.asym.sat,
+  rosetta_hemisphere_tilted.sat, rosetta_cyl_subtract_sphere.sat,
+  rosetta_shell_dome.sat, rosetta_wall_door_window.sat
+- `linghengqian/freecad-dxf-3dsolid-example` (Public AutoCAD DXF examples)
+  standin-box-r2000-sat.dxf, standin-box-r2018-sab.dxf

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="topFace" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6ec6ff" />
+      <stop offset="100%" stop-color="#2196f3" />
+    </linearGradient>
+    <linearGradient id="leftFace" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1e88e5" />
+      <stop offset="100%" stop-color="#1565c0" />
+    </linearGradient>
+    <linearGradient id="rightFace" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0d47a1" />
+      <stop offset="100%" stop-color="#0a2e6b" />
+    </linearGradient>
+  </defs>
+  <polygon points="32,8 54,20 32,32 10,20" fill="url(#topFace)" stroke="#082452" stroke-width="2" stroke-linejoin="round" />
+  <polygon points="10,20 32,32 32,56 10,44" fill="url(#leftFace)" stroke="#082452" stroke-width="2" stroke-linejoin="round" />
+  <polygon points="54,20 32,32 32,56 54,44" fill="url(#rightFace)" stroke="#082452" stroke-width="2" stroke-linejoin="round" />
+  <ellipse cx="32" cy="20" rx="9" ry="5" fill="#e3f2fd" stroke="#082452" stroke-width="1.8" />
+</svg>

@@ -1,0 +1,284 @@
+{
+  "fixtures": [
+    {
+      "filename": "ezdxf_torus_r2000.dxf",
+      "source_repo": "mozman/ezdxf",
+      "license": "MIT",
+      "commit": "915e5adb84ef9d7315b2fa9014087ed5a39c74c2",
+      "source_url": "https://github.com/mozman/ezdxf/blob/915e5adb84ef9d7315b2fa9014087ed5a39c74c2/exploration/acis/torus_r2000.dxf",
+      "raw_url": "https://raw.githubusercontent.com/mozman/ezdxf/915e5adb84ef9d7315b2fa9014087ed5a39c74c2/exploration/acis/torus_r2000.dxf",
+      "file_size_bytes": 150779,
+      "sha256": "d630733aaeb3702a374ad9fef4f4dfaa4001eb6a7f82f72ef2f780ddcdac197e",
+      "dxf_version": "AC1015 (R2000)",
+      "entity_types": [
+        "3DSOLID"
+      ],
+      "acis_payload_format": "SAT v400"
+    },
+    {
+      "filename": "ezdxf_torus_r2004.dxf",
+      "source_repo": "mozman/ezdxf",
+      "license": "MIT",
+      "commit": "915e5adb84ef9d7315b2fa9014087ed5a39c74c2",
+      "source_url": "https://github.com/mozman/ezdxf/blob/915e5adb84ef9d7315b2fa9014087ed5a39c74c2/exploration/acis/torus_r2004.dxf",
+      "raw_url": "https://raw.githubusercontent.com/mozman/ezdxf/915e5adb84ef9d7315b2fa9014087ed5a39c74c2/exploration/acis/torus_r2004.dxf",
+      "file_size_bytes": 155975,
+      "sha256": "5d946b938cba5accb1bf1a1235f1eb9f2366755d299abf88183d90c9f3ca907e",
+      "dxf_version": "AC1018 (R2004)",
+      "entity_types": [
+        "3DSOLID"
+      ],
+      "acis_payload_format": "SAT v20800"
+    },
+    {
+      "filename": "ezdxf_3dsolids.dxf",
+      "source_repo": "mozman/ezdxf",
+      "license": "MIT",
+      "commit": "915e5adb84ef9d7315b2fa9014087ed5a39c74c2",
+      "source_url": "https://github.com/mozman/ezdxf/blob/915e5adb84ef9d7315b2fa9014087ed5a39c74c2/examples/acistools/3dsolids.dxf",
+      "raw_url": "https://raw.githubusercontent.com/mozman/ezdxf/915e5adb84ef9d7315b2fa9014087ed5a39c74c2/examples/acistools/3dsolids.dxf",
+      "file_size_bytes": 161075,
+      "sha256": "8193d9917354a9165d500098aa31209218f0b3d6bf3b24632b89003295806c4d",
+      "dxf_version": "AC1024 (R2010)",
+      "entity_types": [
+        "3DSOLID (ENTITIES x4 + BLOCKS x1)"
+      ],
+      "acis_payload_format": "SAT v700"
+    },
+    {
+      "filename": "aspose_conic_pyramid.dxf",
+      "source_repo": "aspose-cad/Aspose.CAD-for-.NET",
+      "license": "MIT",
+      "commit": "44108cca2375adfd95f1a6f5a9632a952d44f1b2",
+      "source_url": "https://github.com/aspose-cad/Aspose.CAD-for-.NET/blob/44108cca2375adfd95f1a6f5a9632a952d44f1b2/Examples/Data/DXF-Drawings/conic_pyramid.dxf",
+      "raw_url": "https://raw.githubusercontent.com/aspose-cad/Aspose.CAD-for-.NET/44108cca2375adfd95f1a6f5a9632a952d44f1b2/Examples/Data/DXF-Drawings/conic_pyramid.dxf",
+      "file_size_bytes": 141391,
+      "sha256": "2b9c26e8452deca02f8d6d3e80038dfd515edfebb04fcb2163d098c1a285a60e",
+      "dxf_version": "AC1024 (R2010)",
+      "entity_types": [
+        "3DSOLID (x9)"
+      ],
+      "acis_payload_format": "SAT v21500 (Autodesk AutoCAD ASM 219.0.0.5600)"
+    },
+    {
+      "filename": "jscad_acad2017_3Dshapes.dxf",
+      "source_repo": "jscad/sample-files",
+      "license": "MIT",
+      "commit": "f6f6485e7286a50c4c304d697be9cc9f7e64beb6",
+      "source_url": "https://github.com/jscad/sample-files/blob/f6f6485e7286a50c4c304d697be9cc9f7e64beb6/dxf/autocad2017/3Dshapes.dxf",
+      "raw_url": "https://raw.githubusercontent.com/jscad/sample-files/f6f6485e7286a50c4c304d697be9cc9f7e64beb6/dxf/autocad2017/3Dshapes.dxf",
+      "file_size_bytes": 116687,
+      "sha256": "d517e691e84e70495fc0521720ee31267eef0285416b9ef726dc9428447d6579",
+      "dxf_version": "AC1027 (R2013/2017)",
+      "entity_types": [
+        "3DSOLID (x3 in ACDSDATA)"
+      ],
+      "acis_payload_format": "SAB ACIS BinaryFile v21800 (Autodesk AutoCAD ASM 222.0.1.3740 OSX)"
+    },
+    {
+      "filename": "jscad_acad2017_3Dlines.dxf",
+      "source_repo": "jscad/sample-files",
+      "license": "MIT",
+      "commit": "f6f6485e7286a50c4c304d697be9cc9f7e64beb6",
+      "source_url": "https://github.com/jscad/sample-files/blob/f6f6485e7286a50c4c304d697be9cc9f7e64beb6/dxf/autocad2017/3Dlines.dxf",
+      "raw_url": "https://raw.githubusercontent.com/jscad/sample-files/f6f6485e7286a50c4c304d697be9cc9f7e64beb6/dxf/autocad2017/3Dlines.dxf",
+      "file_size_bytes": 149651,
+      "sha256": "4bc4204815f85f912a2d29c85b07d5fcdc2cd3bcb65763e3bf854309e295d562",
+      "dxf_version": "AC1027 (R2013/2017)",
+      "entity_types": [
+        "3DSOLID (x1)",
+        "EXTRUDEDSURFACE (x4) in ACDSDATA"
+      ],
+      "acis_payload_format": "SAB ACIS BinaryFile v21800"
+    },
+    {
+      "filename": "ezdxf_sphere.dxf",
+      "source_repo": "mozman/ezdxf",
+      "license": "MIT",
+      "commit": "915e5adb84ef9d7315b2fa9014087ed5a39c74c2",
+      "source_url": "https://github.com/mozman/ezdxf/blob/915e5adb84ef9d7315b2fa9014087ed5a39c74c2/examples/xref/sphere.dxf",
+      "raw_url": "https://raw.githubusercontent.com/mozman/ezdxf/915e5adb84ef9d7315b2fa9014087ed5a39c74c2/examples/xref/sphere.dxf",
+      "file_size_bytes": 71793,
+      "sha256": "1c2153e18500ef3f14a9a288292a6105a008a80632932286d33f001c386b336e",
+      "dxf_version": "AC1032 (R2018)",
+      "entity_types": [
+        "3DSOLID (x1 in ACDSDATA)"
+      ],
+      "acis_payload_format": "SAB ASM BinaryFile4 v22300"
+    },
+    {
+      "filename": "ezdxf_uncommon.dxf",
+      "source_repo": "mozman/ezdxf",
+      "license": "MIT",
+      "commit": "915e5adb84ef9d7315b2fa9014087ed5a39c74c2",
+      "source_url": "https://github.com/mozman/ezdxf/blob/915e5adb84ef9d7315b2fa9014087ed5a39c74c2/examples_dxf/uncommon.dxf",
+      "raw_url": "https://raw.githubusercontent.com/mozman/ezdxf/915e5adb84ef9d7315b2fa9014087ed5a39c74c2/examples_dxf/uncommon.dxf",
+      "file_size_bytes": 343110,
+      "sha256": "5efdd671e3b6d8c45bd0688b1d6479d523f2290f0b390f1584348bf46e34c965",
+      "dxf_version": "AC1032 (R2018)",
+      "entity_types": [
+        "3DSOLID (ENTITIES x1 + BLOCKS x1 in ACDSDATA)"
+      ],
+      "acis_payload_format": "SAB ASM BinaryFile4 v22300 (Autodesk AutoCAD ASM 225.1.0.65535)"
+    },
+    {
+      "filename": "cuckoo_region_sample.dxf",
+      "source_repo": "CanPixel/cuckoo",
+      "license": "MIT",
+      "commit": "783386e3dd55dd8291e290882f8268e9bd588235",
+      "source_url": "https://github.com/CanPixel/cuckoo/blob/783386e3dd55dd8291e290882f8268e9bd588235/CAD/old/finalprototype.dxf",
+      "raw_url": "https://raw.githubusercontent.com/CanPixel/cuckoo/783386e3dd55dd8291e290882f8268e9bd588235/CAD/old/finalprototype.dxf",
+      "file_size_bytes": 336501,
+      "sha256": "1f23f853c7626c1ebd6e53edc643047d55bf8d6f30d77803ebfbc8fa50939dc1",
+      "dxf_version": "AC1032 (R2018)",
+      "entity_types": [
+        "REGION (x1 in ACDSDATA)"
+      ],
+      "acis_payload_format": "SAB ASM BinaryFile4 v22300"
+    },
+    {
+      "filename": "ansys_implant_rod.sat",
+      "source_repo": "ansys/example-data",
+      "license": "MIT",
+      "commit": "380b0e7a8a89f96fe248358559854b1a4e971968",
+      "source_url": "https://github.com/ansys/example-data/blob/380b0e7a8a89f96fe248358559854b1a4e971968/pyaedt/mri/implant_rod.sat",
+      "raw_url": "https://raw.githubusercontent.com/ansys/example-data/380b0e7a8a89f96fe248358559854b1a4e971968/pyaedt/mri/implant_rod.sat",
+      "file_size_bytes": 3256,
+      "sha256": "954df3cf5025d1a0412a1deae3ee3c9e11d901f81196f70358cf6a647f39c84b",
+      "dxf_version": "N/A (standalone .sat)",
+      "entity_types": [
+        "body (cone-surface + plane-surface x2)"
+      ],
+      "acis_payload_format": "SAT v2800 (Spatial ACIS 28.0 NT)"
+    },
+    {
+      "filename": "jscad_acad2017_3Ddraw.dxf",
+      "source_repo": "jscad/sample-files",
+      "license": "MIT",
+      "raw_url": "https://raw.githubusercontent.com/jscad/sample-files/master/dxf/autocad2017/3Ddraw.dxf",
+      "file_size_bytes": 152918,
+      "sha256": "26b36ce678dc34da682c0c89654bed4408918cd9754734b2fdfed45fb6304a20",
+      "phase": "phase3_nurbs_and_industrial"
+    },
+    {
+      "filename": "jscad_acad2017_3Dboxes.dxf",
+      "source_repo": "jscad/sample-files",
+      "license": "MIT",
+      "raw_url": "https://raw.githubusercontent.com/jscad/sample-files/master/dxf/autocad2017/3Dboxes.dxf",
+      "file_size_bytes": 124192,
+      "sha256": "0a6f00da9e14e1a69f80bdb71c60cc99a652aff7b20625ba79f3a1a30c33953b",
+      "phase": "phase3_nurbs_and_industrial"
+    },
+    {
+      "filename": "tbc_revit_solid.sat",
+      "source_repo": "jeremytammik/tbc",
+      "license": "MIT",
+      "raw_url": "https://raw.githubusercontent.com/jeremytammik/tbc/gh-pages/a/zip/SolidFile.sat",
+      "file_size_bytes": 77201,
+      "sha256": "c0aedc43a59bc09be336693d8a62e608d815f4586f0d7d9d7bd6ba84bdc229ec",
+      "phase": "phase3_nurbs_and_industrial"
+    },
+    {
+      "filename": "rosetta_nurbs_rational.sat",
+      "source_repo": "lkraider/vwx-rosetta",
+      "license": "Apache-2.0",
+      "raw_url": "https://raw.githubusercontent.com/lkraider/vwx-rosetta/main/files/nurbs.surface.rational/nurbs.surface.rational.sat",
+      "file_size_bytes": 3645,
+      "sha256": "58d68abe55d073d2ea1223eaccae7fdfc515f2437885f42b4caf146371e4bc3b",
+      "phase": "phase3_nurbs_and_industrial"
+    },
+    {
+      "filename": "rosetta_extrude.asym.sat",
+      "source_repo": "lkraider/vwx-rosetta",
+      "license": "Apache-2.0",
+      "raw_url": "https://raw.githubusercontent.com/lkraider/vwx-rosetta/main/extras/extrude.asym/extrude.asym.sat",
+      "file_size_bytes": 20264,
+      "sha256": "2d15a8c4d2d690c87599125776198d7a07f8bb276ee323d59cb7cb1f17304098",
+      "phase": "phase3_nurbs_and_industrial"
+    },
+    {
+      "filename": "rosetta_nurbs.from_conversion.extrude.sat",
+      "source_repo": "lkraider/vwx-rosetta",
+      "license": "Apache-2.0",
+      "raw_url": "https://raw.githubusercontent.com/lkraider/vwx-rosetta/main/files/nurbs.from_conversion.extrude/nurbs.from_conversion.extrude.sat",
+      "file_size_bytes": 34374,
+      "sha256": "6f7fae1b844533d73814764ec62cfa61a155aa2aec82c5d9504978122d4a97c8",
+      "phase": "phase3_nurbs_and_industrial"
+    },
+    {
+      "filename": "rosetta_solid.cone.asym.sat",
+      "source_repo": "lkraider/vwx-rosetta",
+      "license": "Apache-2.0",
+      "raw_url": "https://raw.githubusercontent.com/lkraider/vwx-rosetta/main/files/solid.cone.asym/solid.cone.asym.sat",
+      "file_size_bytes": 9948,
+      "sha256": "93eb96abb03544efaed1d9f51a2d5574944b731a161ac7019c7dfb3fc7ed3de8",
+      "phase": "phase3_nurbs_and_industrial"
+    },
+    {
+      "filename": "rosetta_hemisphere_tilted.sat",
+      "source_repo": "lkraider/vwx-rosetta",
+      "license": "Apache-2.0",
+      "raw_url": "https://raw.githubusercontent.com/lkraider/vwx-rosetta/main/files/solid.hemisphere.tilted/solid.hemisphere.tilted.sat",
+      "file_size_bytes": 9630,
+      "sha256": "13b5e4717effc84448a07c39d45be2b0bf3f8787a98be929f779b3414d2b5f08",
+      "phase": "phase3_nurbs_and_industrial"
+    },
+    {
+      "filename": "rosetta_cyl_subtract_sphere.sat",
+      "source_repo": "lkraider/vwx-rosetta",
+      "license": "Apache-2.0",
+      "raw_url": "https://raw.githubusercontent.com/lkraider/vwx-rosetta/main/files/solid.cylinder.subtract_sphere/solid.cylinder.subtract_sphere.sat",
+      "file_size_bytes": 93572,
+      "sha256": "f72e566cbfc3ff846976d90a43eacb4c651ce21f67212ecae170de5993c4f04a",
+      "phase": "phase3_nurbs_and_industrial"
+    },
+    {
+      "filename": "rosetta_shell_dome.sat",
+      "source_repo": "lkraider/vwx-rosetta",
+      "license": "Apache-2.0",
+      "raw_url": "https://raw.githubusercontent.com/lkraider/vwx-rosetta/main/files/solid.shell.dome/solid.shell.dome.sat",
+      "file_size_bytes": 20439,
+      "sha256": "46199ad331e10d255dcfe38a7cc086e3208a1c587e7420bc0578f4a2c8884926",
+      "phase": "phase3_nurbs_and_industrial"
+    },
+    {
+      "filename": "rosetta_wall_door_window.sat",
+      "source_repo": "lkraider/vwx-rosetta",
+      "license": "Apache-2.0",
+      "raw_url": "https://raw.githubusercontent.com/lkraider/vwx-rosetta/main/files/building.wall.with_door_window/building.wall.with_door_window.sat",
+      "file_size_bytes": 168450,
+      "sha256": "128aa38950039c164752470aecedc5c47b4c80655c424bcd1d9a21da57846a2d",
+      "phase": "phase3_nurbs_and_industrial"
+    },
+    {
+      "filename": "standin-box-r2000-sat.dxf",
+      "source_repo": "linghengqian/freecad-dxf-3dsolid-example",
+      "license": "Upstream sample fixture (no license file in repo)",
+      "commit": "e42ec956f7d66cd7386624c7074a6c431c07ef78",
+      "source_url": "https://github.com/linghengqian/freecad-dxf-3dsolid-example/blob/e42ec956f7d66cd7386624c7074a6c431c07ef78/standin-box-r2000-sat.dxf",
+      "raw_url": "https://raw.githubusercontent.com/linghengqian/freecad-dxf-3dsolid-example/main/standin-box-r2000-sat.dxf",
+      "file_size_bytes": 18442,
+      "sha256": "9f9c7e344d49fd4d0dc8a286a80af5b71ca3093fd5cccb5dbd21ecfbc0aa66c9",
+      "dxf_version": "AC1015 (R2000)",
+      "entity_types": [
+        "3DSOLID"
+      ],
+      "acis_payload_format": "SAT"
+    },
+    {
+      "filename": "standin-box-r2018-sab.dxf",
+      "source_repo": "linghengqian/freecad-dxf-3dsolid-example",
+      "license": "Upstream sample fixture (no license file in repo)",
+      "commit": "e42ec956f7d66cd7386624c7074a6c431c07ef78",
+      "source_url": "https://github.com/linghengqian/freecad-dxf-3dsolid-example/blob/e42ec956f7d66cd7386624c7074a6c431c07ef78/standin-box-r2018-sab.dxf",
+      "raw_url": "https://raw.githubusercontent.com/linghengqian/freecad-dxf-3dsolid-example/main/standin-box-r2018-sab.dxf",
+      "file_size_bytes": 28044,
+      "sha256": "f38b24a13944a8fcba6af6fd9ec936b1a734cfb6a00a372b3ca7a81a06337184",
+      "dxf_version": "AC1032 (R2018)",
+      "entity_types": [
+        "3DSOLID (in ACDSDATA)"
+      ],
+      "acis_payload_format": "SAB ASM BinaryFile4"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
+  <name>ACIS_DXF_Importer</name>
+  <description>Clean-room LGPL-2.1-or-later importer for Autodesk DXF 3DSOLID/REGION/BODY/SURFACE (obfuscated SAT and binary ACDSDATA SAB) and standalone ACIS SAT/SAB files, rebuilding native OpenCASCADE Part B-Rep solids directly inside FreeCAD.</description>
+  <version>0.1.0</version>
+  <date>2026-11-22</date>
+  <maintainer email="maintainers@example.invalid">dxf-acis maintainers</maintainer>
+  <license file="LICENSE">LGPL-2.1-or-later</license>
+  <url type="repository" branch="main">https://github.com/dxf-acis/dxf-acis</url>
+  <icon>Resources/icons/dxf_acis.svg</icon>
+
+  <content>
+    <workbench>
+      <classname>ACISImporterWorkbench</classname>
+      <subdirectory>./</subdirectory>
+      <freecad version="0.21" />
+      <tag>DXF</tag>
+      <tag>ACIS</tag>
+      <tag>SAT</tag>
+      <tag>SAB</tag>
+      <tag>3DSOLID</tag>
+      <tag>CAD</tag>
+    </workbench>
+  </content>
+</package>

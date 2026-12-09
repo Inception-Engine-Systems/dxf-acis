@@ -1,0 +1,66 @@
+name: "DXF ACIS 3DSOLID Manifold Verifier"
+description: "Clean-room offline verifier for Autodesk DXF 3DSOLID and Spatial ACIS (.sat/.sab) watertight manifold CAD geometry."
+author: "Inception Engine Systems"
+branding:
+  icon: "box"
+  color: "purple"
+
+inputs:
+  file:
+    description: "Path to the .dxf, .sat, or .sab CAD file to verify"
+    required: true
+  include-blocks:
+    description: "Include ACIS bodies defined inside DXF BLOCKS sections (true/false)"
+    required: false
+    default: "true"
+  json-output:
+    description: "Optional file path to write JSON manifold diagnostics report"
+    required: false
+    default: ""
+
+outputs:
+  passed:
+    description: "Whether all extracted ACIS solids passed watertight/B-Rep verification"
+    value: ${{ steps.verify-cad.outputs.passed }}
+  entity-count:
+    description: "Number of 3DSOLID / ACIS entities inspected"
+    value: ${{ steps.verify-cad.outputs.entity-count }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: "3.11"
+    - name: Verify DXF 3DSOLID and ACIS manifold geometry offline
+      id: verify-cad
+      shell: bash
+      env:
+        PYTHONPATH: ${{ github.action_path }}/src
+        TARGET_FILE: ${{ inputs.file }}
+        INC_BLOCKS: ${{ inputs.include-blocks }}
+        JSON_OUT: ${{ inputs.json-output }}
+      run: |
+        ARGS=("verify" "$TARGET_FILE" "--json")
+        if [ "$INC_BLOCKS" = "false" ]; then
+          ARGS+=("--no-include-blocks")
+        fi
+        REPORT=$(python3 -m dxf_acis "${ARGS[@]}")
+        echo "$REPORT"
+        if [ -n "$JSON_OUT" ]; then
+          printf '%s\n' "$REPORT" > "$JSON_OUT"
+        fi
+        REPORT_PAYLOAD="$REPORT" python3 - <<'PY'
+        import json, os
+        data = json.loads(os.environ["REPORT_PAYLOAD"])
+        passed = bool(data.get("passed"))
+        count = int(data.get("entity_count", 0))
+        gh_out = os.environ.get("GITHUB_OUTPUT")
+        if gh_out:
+            with open(gh_out, "a", encoding="utf-8") as fh:
+                fh.write(f"passed={'true' if passed else 'false'}\n")
+                fh.write(f"entity-count={count}\n")
+        if not passed:
+            raise SystemExit(1)
+        PY

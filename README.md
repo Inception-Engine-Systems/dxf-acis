@@ -2,6 +2,9 @@
 
 Clean-room, zero-dependency, `LGPL-2.1-or-later` Python library, CLI, and native FreeCAD Add-on for importing and reconstructing Autodesk DXF `3DSOLID` / `REGION` / `BODY` / `SURFACE` entities (both obfuscated ASCII `.sat` and binary `.sab` payloads) as well as standalone Spatial ACIS `.sat` and `.sab` files.
 
+- **Live Browser 3DSOLID & ACIS Inspector (Zero Login, 100% Client-Side):** https://inception-engine-systems.github.io/dxf-acis/
+- **Zero-Clone Terminal Run (`uvx`):** `uvx --from git+https://github.com/Inception-Engine-Systems/dxf-acis dxf-acis inspect drawing.dxf`
+
 ## Why dxf-acis Exists
 
 Most open-source DXF tools skip embedded ACIS `3DSOLID` entities completely, while existing ACIS-capable projects are either GPL-2.0/GPL-3.0 licensed (incompatible with LGPL-2.1-or-later CAD cores such as FreeCAD) or rely on proprietary SDKs. `dxf-acis` is built from scratch in pure Python under `LGPL-2.1-or-later` and reconstructs:

@@ -12,3 +12,6 @@ uv.lock
 *.FCStd
 *.FCStd
 *.FCBak
+docs/DESIGN_PLAN.json
+docs/DESIGN.md
+docs/*.pen

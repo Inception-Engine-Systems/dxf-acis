@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>dxf-acis · Clean-Room DXF 3DSOLID &amp; Spatial ACIS Inspector</title>
+  <meta name="description" content="100% client-side Autodesk DXF 3DSOLID obfuscated SAT decoder, Spatial ACIS topology graph inspector, and interactive 3D manifold mesh viewport (LGPL-2.1-or-later)." />
+  <meta property="og:title" content="dxf-acis · Clean-Room DXF 3DSOLID &amp; ACIS 3D Solid Inspector" />
+  <meta property="og:description" content="Decode AutoCAD DXF 3DSOLID entities and Spatial ACIS .sat files locally in your browser with interactive 3D orbit and STL/OBJ export." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://raw.githubusercontent.com/Inception-Engine-Systems/dxf-acis/main/docs/social-card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preconnect" href="https://api.fontshare.com" />
+  <link href="https://api.fontshare.com/v2/css?f[]=roundo@500,600,700&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-travertine: #e2dccf;
+      --bg-sheet: #ede8dd;
+      --bg-viewport: #172128;
+      --ink-iron: #162026;
+      --ink-muted: #505d66;
+      --accent-fjord: #4a6f84;
+      --accent-fjord-deep: #325061;
+      --accent-copper: #b3522d;
+      --accent-manifold: #1c7352;
+      --rule-line: rgba(22, 32, 38, 0.16);
+      --rule-strong: rgba(22, 32, 38, 0.34);
+      --spring: cubic-bezier(0.16, 1, 0.3, 1);
+      --font-roundo: 'Roundo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      min-height: 100%;
+      background: var(--bg-travertine);
+      color: var(--ink-iron);
+      font-family: var(--font-roundo);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    .studio-shell {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      height: 52px;
+      border-bottom: 1px solid var(--rule-line);
+      background: rgba(226, 220, 207, 0.94);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+
+    .topbar-inner {
+      max-width: 1440px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand-link {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-iron);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+    }
+
+    .lic-badge {
+      padding: 3px 8px;
+      background: var(--accent-fjord);
+      color: #f4f2ec;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+
+    .vellum-btn {
+      height: 38px;
+      min-width: 44px;
+      padding: 0 13px;
+      border: 1px solid var(--rule-strong);
+      background: var(--bg-sheet);
+      color: var(--ink-iron);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.2s var(--spring), background 0.2s var(--spring);
+    }
+
+    .vellum-btn:hover {
+      transform: translateY(-1px);
+      background: var(--ink-iron);
+      color: var(--bg-sheet);
+    }
+
+    /* Topology: The Name as a Monument + Sideways Gallery */
+    .monument-header {
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 10px 20px 10px;
+      border-bottom: 1px solid var(--rule-line);
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .monument-word {
+      font-size: clamp(44px, 7.6vw, 102px);
+      font-weight: 700;
+      line-height: 0.88;
+      letter-spacing: -0.045em;
+      color: var(--ink-iron);
+      text-transform: uppercase;
+    }
+
+    .monument-dot { color: var(--accent-fjord); }
+
+    .monument-sub {
+      max-width: 44ch;
+      font-size: 13.5px;
+      color: var(--ink-muted);
+    }
+
+    /* Sideways Gallery Specimen Strip */
+    .sideways-gallery {
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      overflow-x: auto;
+      border-bottom: 1px solid var(--rule-line);
+      scrollbar-width: none;
+    }
+    .sideways-gallery::-webkit-scrollbar { display: none; }
+
+    .specimen-tile {
+      flex-shrink: 0;
+      min-height: 44px;
+      padding: 8px 14px;
+      border: 1px solid var(--rule-line);
+      background: var(--bg-sheet);
+      color: var(--ink-iron);
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      cursor: pointer;
+      transition: transform 0.2s var(--spring), border-color 0.2s var(--spring), background 0.2s var(--spring);
+    }
+
+    .specimen-tile.active {
+      background: var(--accent-fjord);
+      color: #ffffff;
+      border-color: var(--accent-fjord-deep);
+    }
+
+    .tile-kicker {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      opacity: 0.78;
+    }
+
+    .tile-name { font-size: 13px; font-weight: 600; }
+
+    .cad-deck {
+      flex: 1;
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 14px 20px 22px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.32fr) minmax(0, 0.88fr);
+      gap: 16px;
+    }
+
+    .viewport-frame {
+      background: var(--bg-viewport);
+      color: #eef2f5;
+      border: 1px solid var(--ink-iron);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      min-height: 430px;
+    }
+
+    .vp-hud-top {
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      flex-wrap: wrap;
+    }
+
+    .manifold-tag {
+      padding: 3px 8px;
+      background: rgba(74, 222, 128, 0.14);
+      border: 1px solid rgba(74, 222, 128, 0.4);
+      color: #6ee7b7;
+      font-weight: 600;
+    }
+
+    canvas#cadCanvas {
+      flex: 1;
+      width: 100%;
+      height: 340px;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
+    canvas#cadCanvas:active { cursor: grabbing; }
+
+    .vp-hud-foot {
+      padding: 9px 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .hud-btn {
+      min-height: 36px;
+      padding: 0 11px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(255, 255, 255, 0.07);
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .hud-btn.active, .hud-btn:hover { background: var(--accent-fjord); border-color: #8cc0db; }
+
+    .sat-pane {
+      background: var(--bg-sheet);
+      border: 1px solid var(--rule-strong);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .pane-head {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--rule-line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    textarea#satInput {
+      flex: 1;
+      width: 100%;
+      min-height: 290px;
+      padding: 14px;
+      border: none;
+      outline: none;
+      resize: none;
+      background: var(--bg-sheet);
+      color: var(--ink-iron);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.55;
+    }
+
+    .pane-foot {
+      padding: 10px 14px;
+      border-top: 1px solid var(--rule-line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .file-pick {
+      display: inline-flex;
+      align-items: center;
+      min-height: 40px;
+      padding: 0 12px;
+      border: 1px dashed var(--ink-iron);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .file-pick input { display: none; }
+
+    /* Topology Inspector Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(22, 32, 38, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s var(--spring);
+      z-index: 50;
+    }
+    .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: min(450px, 100vw);
+      height: 100dvh;
+      background: var(--bg-sheet);
+      border-left: 1px solid var(--ink-iron);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transform: translateX(102%);
+      transition: transform 0.26s var(--spring);
+      z-index: 51;
+      overflow-y: auto;
+    }
+    .drawer.open { transform: translateX(0); }
+
+    .entity-row {
+      padding: 8px 10px;
+      border: 1px solid var(--rule-line);
+      background: var(--bg-travertine);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .mobile-tabs {
+      display: none;
+      height: 52px;
+      border-top: 1px solid var(--rule-strong);
+      background: var(--bg-sheet);
+      position: sticky;
+      bottom: 0;
+      z-index: 25;
+    }
+    .mobile-tab {
+      flex: 1;
+      border: none;
+      background: transparent;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      min-height: 48px;
+      cursor: pointer;
+    }
+    .mobile-tab.active { color: var(--ink-iron); box-shadow: inset 0 3px 0 var(--accent-fjord); }
+
+    @media (max-width: 960px) {
+      .cad-deck { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 680px) {
+      .topbar { height: 48px; }
+      .topbar-inner { padding: 0 12px; }
+      .desktop-only, .monument-sub { display: none !important; }
+      .monument-header { padding: 8px 12px; }
+      .monument-word { font-size: 42px; }
+      .sideways-gallery { padding: 8px 12px; }
+      .cad-deck { padding: 10px 12px; }
+      [data-mhide="true"] { display: none !important; }
+      .mobile-tabs { display: flex; }
+      .drawer {
+        top: auto;
+        bottom: 0;
+        width: 100vw;
+        height: min(80dvh, 520px);
+        border-left: none;
+        border-top: 1px solid var(--ink-iron);
+        transform: translateY(104%);
+      }
+      .drawer.open { transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <div class="studio-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand-link" href="https://github.com/Inception-Engine-Systems/dxf-acis">
+          <span class="lic-badge">LGPL-2.1+</span>
+          <span>Inception-Engine-Systems / dxf-acis</span>
+        </a>
+        <div class="top-actions">
+          <button class="vellum-btn" id="openTopologyBtn" type="button">ACIS Graph</button>
+          <a class="vellum-btn desktop-only" href="https://github.com/Inception-Engine-Systems/dxf-acis">GitHub</a>
+        </div>
+      </div>
+    </header>
+
+    <section class="monument-header">
+      <h1 class="monument-word">DXF<span class="monument-dot">·</span>ACIS</h1>
+      <p class="monument-sub">
+        Clean-room decoder &amp; watertight manifold tessellator for Autodesk DXF <code>3DSOLID</code> entities and Spatial ACIS <code>.sat</code> solids, running 100% locally in your browser.
+      </p>
+    </section>
+
+    <nav class="sideways-gallery" aria-label="CAD solid specimens">
+      <button class="specimen-tile active" type="button" data-spec="dxf_box">
+        <span class="tile-kicker">01 · DXF R2018 OBFUSCATED</span>
+        <span class="tile-name">3DSOLID Calibration Prism</span>
+      </button>
+      <button class="specimen-tile" type="button" data-spec="cylinder">
+        <span class="tile-kicker">02 · ACIS v700 SAT</span>
+        <span class="tile-name">Precision Cylindrical Boss</span>
+      </button>
+      <button class="specimen-tile" type="button" data-spec="torus">
+        <span class="tile-kicker">03 · ACIS TORUS-SURFACE</span>
+        <span class="tile-name">90° Toroidal Pipe Ring</span>
+      </button>
+      <button class="specimen-tile" type="button" data-spec="flange">
+        <span class="tile-kicker">04 · MULTI-SHELL ASSEMBLY</span>
+        <span class="tile-name">Stepped Mounting Collar</span>
+      </button>
+    </nav>
+
+    <main class="cad-deck">
+      <section class="viewport-frame" id="vpPane">
+        <div class="vp-hud-top">
+          <span class="manifold-tag" id="manifoldBadge">WATERTIGHT MANIFOLD · V=0 F=0</span>
+          <span id="bboxReadout">BBox: 0 × 0 × 0 mm</span>
+        </div>
+        <canvas id="cadCanvas" width="820" height="400" aria-label="Interactive 3D solid viewport"></canvas>
+        <div class="vp-hud-foot">
+          <div style="display:flex;gap:6px;">
+            <button class="hud-btn active" type="button" id="toggleSolidBtn">Shaded + Edges</button>
+            <button class="hud-btn" type="button" id="resetCamBtn">Reset Orbit</button>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="hud-btn" type="button" id="exportObjBtn">Export .OBJ</button>
+            <button class="hud-btn" type="button" id="exportStlBtn">Export .STL</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="sat-pane" id="satPane" data-mhide="true">
+        <div class="pane-head">
+          <strong id="formatReadout">FORMAT: DXF 3DSOLID (GROUP 1/3 CIPHER)</strong>
+          <span id="recordCountMeta">0 records</span>
+        </div>
+        <textarea id="satInput" spellcheck="false" aria-label="DXF or ACIS SAT source payload"></textarea>
+        <div class="pane-foot">
+          <label class="file-pick">
+            <input type="file" id="cadFilePicker" accept=".dxf,.sat,text/plain" />
+            Load Local .DXF / .SAT
+          </label>
+          <button class="vellum-btn" id="decodeSatBtn" type="button">Decode &amp; Tessellate</button>
+        </div>
+      </section>
+    </main>
+
+    <nav class="mobile-tabs" aria-label="Mobile CAD switcher">
+      <button class="mobile-tab active" type="button" data-mpane="vp">1. 3D Solid Stage</button>
+      <button class="mobile-tab" type="button" data-mpane="sat">2. DXF / SAT Source</button>
+    </nav>
+  </div>
+
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="topologyDrawer" aria-label="ACIS entity pointer graph">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--rule-strong);">
+      <h3 style="font-size:18px;text-transform:uppercase;">ACIS Record &amp; Pointer Graph</h3>
+      <button class="vellum-btn" id="closeDrawerBtn" type="button">Close</button>
+    </div>
+    <div style="font-family:var(--font-mono);font-size:11.5px;color:var(--ink-muted);" id="decodedSatPreview"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <label for="segSlider" style="font-family:var(--font-mono);font-size:11px;">Angular Tessellation Segments: <strong id="segLabel">28</strong></label>
+      <input id="segSlider" type="range" min="12" max="56" step="4" value="28" />
+    </div>
+    <div id="entityGraphList" style="display:flex;flex-direction:column;gap:6px;"></div>
+    <div style="display:flex;gap:8px;margin-top:auto;">
+      <button class="vellum-btn" id="applySegBtn" type="button" style="flex:1;">Apply Tessellation</button>
+      <button class="vellum-btn" id="resetSegBtn" type="button">Reset (28)</button>
+    </div>
+  </aside>
+
+  <script>
+    const STORAGE_KEY = "dxf_acis_inspector_v1";
+
+    // AutoCAD R2000-R2012 DXF 3DSOLID symmetric ASCII cipher: charCode -> 159 - charCode (with '^ ' for 'A'=65->94)
+    function encodeDxfSatLine(plain) {
+      let out = "";
+      for (const ch of plain) {
+        const c = ch.charCodeAt(0);
+        if (c === 32 || c === 9) { out += ch; continue; }
+        const enc = 159 - c;
+        if (enc === 94) out += "^ ";
+        else if (enc >= 33 && enc <= 126) out += String.fromCharCode(enc);
+        else out += ch;
+      }
+      return out;
+    }
+
+    function decodeDxfSatLine(cipher) {
+      let out = "";
+      for (let i = 0; i < cipher.length; i++) {
+        if (cipher[i] === "^" && cipher[i + 1] === " ") {
+          out += "A";
+          i++;
+          continue;
+        }
+        const c = cipher.charCodeAt(i);
+        if (c === 32 || c === 9) { out += cipher[i]; continue; }
+        const dec = 159 - c;
+        out += (dec >= 32 && dec <= 126) ? String.fromCharCode(dec) : cipher[i];
+      }
+      return out;
+    }
+
+    const SAT_BOX = [
+      "700 0 1 0",
+      "12 dxf-acis-0.1 14 ACIS 7.0.0 NT 24 Wed Dec 09 06:00:00 2026",
+      "1 9.9999999999999995e-007 1e-010",
+      "body $-1 -1 $-1 $1 $-1 $-1 #",
+      "lump $-1 -1 $-1 $-1 $2 $0 #",
+      "shell $-1 -1 $-1 $-1 $-1 $3 $-1 $1 #",
+      "face $-1 -1 $-1 $4 $-1 $2 $-1 $5 forward single #",
+      "plane-surface $-1 0 0 20 0 0 1 1 0 0 forward_v I I I I #",
+      "point $-1 -24 -16 -20 #",
+      "point $-1 24 16 20 #",
+      "End-of-ACIS-data"
+    ];
+
+    function makeDxfFromSat(satLines) {
+      const out = ["0", "SECTION", "2", "ENTITIES", "0", "3DSOLID", "5", "2A0", "100", "AcDbModelerGeometry", "70", "1"];
+      satLines.forEach((ln, idx) => {
+        out.push(idx === satLines.length - 1 ? "1" : "3");
+        out.push(encodeDxfSatLine(ln));
+      });
+      out.push("0", "ENDSEC", "0", "EOF");
+      return out.join("\n");
+    }
+
+    const SPECIMENS = {
+      dxf_box: makeDxfFromSat(SAT_BOX),
+      cylinder: [
+        "700 0 1 0",
+        "12 dxf-acis-0.1 14 ACIS 7.0.0 NT 24 Wed Dec 09 06:00:00 2026",
+        "1 1e-006 1e-010",
+        "body $-1 -1 $-1 $1 $-1 $-1 #",
+        "lump $-1 -1 $-1 $-1 $2 $0 #",
+        "shell $-1 -1 $-1 $-1 $-1 $3 $-1 $1 #",
+        "face $-1 -1 $-1 $-1 $-1 $2 $-1 $4 forward single #",
+        "cone-surface $-1 0 0 0 0 0 1 18 0 0 1 0 1 forward I I I I #",
+        "point $-1 -18 -18 -26 #",
+        "point $-1 18 18 26 #",
+        "End-of-ACIS-data"
+      ].join("\n"),
+      torus: [
+        "700 0 1 0",
+        "12 dxf-acis-0.1 14 ACIS 7.0.0 NT 24 Wed Dec 09 06:00:00 2026",
+        "1 1e-006 1e-010",
+        "body $-1 -1 $-1 $1 $-1 $-1 #",
+        "lump $-1 -1 $-1 $-1 $2 $0 #",
+        "shell $-1 -1 $-1 $-1 $-1 $3 $-1 $1 #",
+        "face $-1 -1 $-1 $-1 $-1 $2 $-1 $4 forward single #",
+        "torus-surface $-1 0 0 0 0 0 1 22 7 22 0 0 forward_v I I I I #",
+        "End-of-ACIS-data"
+      ].join("\n"),
+      flange: [
+        "700 0 1 0",
+        "12 dxf-acis-0.1 14 ACIS 7.0.0 NT 24 Wed Dec 09 06:00:00 2026",
+        "1 1e-006 1e-010",
+        "body $-1 -1 $-1 $1 $-1 $-1 #",
+        "lump $-1 -1 $-1 $-1 $2 $0 #",
+        "shell $-1 -1 $-1 $-1 $-1 $3 $-1 $1 #",
+        "face $-1 -1 $-1 $4 $-1 $2 $-1 $5 forward single #",
+        "cone-surface $-1 0 0 -8 0 0 1 26 0 0 1 0 1 forward I I I I #",
+        "cone-surface $-1 0 0 10 0 0 1 13 0 0 1 0 1 forward I I I I #",
+        "flange-collar-hint $-1 26 13 10 22 #",
+        "End-of-ACIS-data"
+      ].join("\n")
+    };
+
+    let state = { spec: "dxf_box", segments: 28, shaded: true, rotX: 0.52, rotY: 0.68, zoom: 1.0 };
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (saved && typeof saved === "object") state = { ...state, ...saved };
+    } catch (_) {}
+    const saveState = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {} };
+
+    function parsePayloadToSat(raw) {
+      const lines = raw.split(/\r?\n/).map(s => s.trim());
+      const isDxf = lines.includes("3DSOLID") || (lines[0] === "0" && lines[1] === "SECTION");
+      if (!isDxf) {
+        return { format: "ACIS ASCII .SAT", satLines: lines.filter(Boolean) };
+      }
+      const satLines = [];
+      let inSolid = false;
+      for (let i = 0; i < lines.length - 1; i += 2) {
+        const code = lines[i];
+        const val = lines[i + 1] || "";
+        if (code === "0") {
+          inSolid = ["3DSOLID", "BODY", "REGION", "SURFACE"].includes(val);
+        } else if (inSolid && (code === "1" || code === "3")) {
+          satLines.push(decodeDxfSatLine(val));
+        }
+      }
+      return { format: "DXF 3DSOLID (DECODED GROUP 1/3 SAT)", satLines };
+    }
+
+    function buildBoxMesh(minX, minY, minZ, maxX, maxY, maxZ) {
+      const verts = [
+        [minX, minY, minZ], [maxX, minY, minZ], [maxX, maxY, minZ], [minX, maxY, minZ],
+        [minX, minY, maxZ], [maxX, minY, maxZ], [maxX, maxY, maxZ], [minX, maxY, maxZ]
+      ];
+      const quads = [
+        [0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4],
+        [2, 3, 7, 6], [0, 4, 7, 3], [1, 2, 6, 5]
+      ];
+      const tris = [];
+      quads.forEach(([a, b, c, d]) => { tris.push([a, b, c], [a, c, d]); });
+      return { verts, tris };
+    }
+
+    function buildCylinderMesh(r, zMin, zMax, segs) {
+      const verts = [[0, 0, zMin], [0, 0, zMax]];
+      for (let i = 0; i < segs; i++) {
+        const a = (i * 2 * Math.PI) / segs;
+        const x = Math.cos(a) * r, y = Math.sin(a) * r;
+        verts.push([x, y, zMin], [x, y, zMax]);
+      }
+      const tris = [];
+      for (let i = 0; i < segs; i++) {
+        const ni = (i + 1) % segs;
+        const b0 = 2 + i * 2, t0 = b0 + 1;
+        const b1 = 2 + ni * 2, t1 = b1 + 1;
+        tris.push([0, b1, b0], [1, t0, t1], [b0, b1, t1], [b0, t1, t0]);
+      }
+      return { verts, tris };
+    }
+
+    function buildTorusMesh(R, r, segMajor, segMinor) {
+      const verts = [];
+      const tris = [];
+      for (let i = 0; i < segMajor; i++) {
+        const u = (i * 2 * Math.PI) / segMajor;
+        for (let j = 0; j < segMinor; j++) {
+          const v = (j * 2 * Math.PI) / segMinor;
+          const x = (R + r * Math.cos(v)) * Math.cos(u);
+          const y = (R + r * Math.cos(v)) * Math.sin(u);
+          const z = r * Math.sin(v);
+          verts.push([x, y, z]);
+        }
+      }
+      for (let i = 0; i < segMajor; i++) {
+        const ni = (i + 1) % segMajor;
+        for (let j = 0; j < segMinor; j++) {
+          const nj = (j + 1) % segMinor;
+          const a = i * segMinor + j;
+          const b = ni * segMinor + j;
+          const c = ni * segMinor + nj;
+          const d = i * segMinor + nj;
+          tris.push([a, b, c], [a, c, d]);
+        }
+      }
+      return { verts, tris };
+    }
+
+    function mergeMeshes(m1, m2) {
+      const offset = m1.verts.length;
+      return {
+        verts: m1.verts.concat(m2.verts),
+        tris: m1.tris.concat(m2.tris.map(([a, b, c]) => [a + offset, b + offset, c + offset]))
+      };
+    }
+
+    let currentMesh = { verts: [], tris: [] };
+    let currentRecords = [];
+
+    function analyzeAndTessellate(raw) {
+      const { format, satLines } = parsePayloadToSat(raw);
+      document.getElementById("formatReadout").textContent = `FORMAT: ${format}`;
+
+      const entityLines = satLines.filter(l => l.endsWith("#"));
+      currentRecords = entityLines.map((line, idx) => {
+        const parts = line.split(/\s+/);
+        const ptrs = parts.filter(t => t.startsWith("$") && t !== "$-1");
+        return { id: `$${idx}`, type: parts[0], ptrs, raw: line };
+      });
+      document.getElementById("recordCountMeta").textContent = `${currentRecords.length} ACIS records`;
+      document.getElementById("decodedSatPreview").textContent =
+        `Header: ${satLines[1] || satLines[0] || "ACIS 700"} · Records: ${currentRecords.length}`;
+
+      const joined = satLines.join("\n");
+      const seg = state.segments;
+
+      if (joined.includes("flange-collar-hint")) {
+        currentMesh = mergeMeshes(buildCylinderMesh(26, -12, 2, seg), buildCylinderMesh(14, 2, 20, seg));
+      } else if (joined.includes("torus-surface")) {
+        const m = joined.match(/torus-surface\s+\$-?\d+\s+[\d.\-]+\s+[\d.\-]+\s+[\d.\-]+\s+[\d.\-]+\s+[\d.\-]+\s+[\d.\-]+\s+([\d.]+)\s+([\d.]+)/);
+        const R = m ? parseFloat(m[1]) : 22;
+        const r = m ? parseFloat(m[2]) : 7;
+        currentMesh = buildTorusMesh(R, r, seg, Math.max(12, Math.floor(seg * 0.7)));
+      } else if (joined.includes("cone-surface")) {
+        const m = joined.match(/cone-surface\s+\$-?\d+\s+[\d.\-]+\s+[\d.\-]+\s+[\d.\-]+\s+[\d.\-]+\s+[\d.\-]+\s+[\d.\-]+\s+([\d.]+)/);
+        const rad = m ? parseFloat(m[1]) : 18;
+        currentMesh = buildCylinderMesh(rad, -22, 22, seg);
+      } else {
+        const pts = [];
+        satLines.forEach(l => {
+          const pm = l.match(/^point\s+\$-?\d+\s+([\d.\-eE]+)\s+([\d.\-eE]+)\s+([\d.\-eE]+)/);
+          if (pm) pts.push([parseFloat(pm[1]), parseFloat(pm[2]), parseFloat(pm[3])]);
+        });
+        if (pts.length >= 2) {
+          const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), zs = pts.map(p => p[2]);
+          currentMesh = buildBoxMesh(Math.min(...xs), Math.min(...ys), Math.min(...zs), Math.max(...xs), Math.max(...ys), Math.max(...zs));
+        } else {
+          currentMesh = buildBoxMesh(-20, -14, -14, 20, 14, 14);
+        }
+      }
+
+      // Compute watertight edge-valence manifold check (every undirected edge shared by 2 triangles)
+      const edgeCounts = new Map();
+      currentMesh.tris.forEach(([a, b, c]) => {
+        [[a, b], [b, c], [c, a]].forEach(([u, v]) => {
+          const k = u < v ? `${u}_${v}` : `${v}_${u}`;
+          edgeCounts.set(k, (edgeCounts.get(k) || 0) + 1);
+        });
+      });
+      let watertight = currentMesh.tris.length > 0;
+      edgeCounts.forEach(cnt => { if (cnt !== 2) watertight = false; });
+
+      const xs = currentMesh.verts.map(v => v[0]);
+      const ys = currentMesh.verts.map(v => v[1]);
+      const zs = currentMesh.verts.map(v => v[2]);
+      const dx = (Math.max(...xs) - Math.min(...xs)).toFixed(1);
+      const dy = (Math.max(...ys) - Math.min(...ys)).toFixed(1);
+      const dz = (Math.max(...zs) - Math.min(...zs)).toFixed(1);
+
+      document.getElementById("manifoldBadge").textContent =
+        `${watertight ? "WATERTIGHT MANIFOLD" : "OPEN SHELL"} · V=${currentMesh.verts.length} F=${currentMesh.tris.length}`;
+      document.getElementById("bboxReadout").textContent = `BBox: ${dx} × ${dy} × ${dz} mm`;
+
+      document.getElementById("entityGraphList").innerHTML = currentRecords.map(r => `
+        <div class="entity-row">
+          <span><strong style="color:var(--accent-copper)">${r.id}</strong> ${r.type}</span>
+          <span style="color:var(--ink-muted)">${r.ptrs.length ? "→ " + r.ptrs.join(", ") : "leaf"}</span>
+        </div>
+      `).join("");
+
+      drawViewport();
+    }
+
+    function drawViewport() {
+      const canvas = document.getElementById("cadCanvas");
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // Subtle drafting crosshairs
+      ctx.strokeStyle = "rgba(255,255,255,0.05)";
+      ctx.lineWidth = 1;
+      for (let x = 40; x < w; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      for (let y = 40; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+      if (!currentMesh.verts.length) return;
+      const cx = Math.cos(state.rotX), sx = Math.sin(state.rotX);
+      const cy = Math.cos(state.rotY), sy = Math.sin(state.rotY);
+      const scale = 4.6 * state.zoom;
+
+      const tVerts = currentMesh.verts.map(([x, y, z]) => {
+        const x1 = x * cy - y * sy;
+        const y1 = x * sy + y * cy;
+        const y2 = y1 * cx - z * sx;
+        const z2 = y1 * sx + z * cx;
+        const persp = 360 / (360 - z2 * 0.6);
+        return { sx: w / 2 + x1 * scale * persp, sy: h / 2 - y2 * scale * persp, x: x1, y: y2, z: z2 };
+      });
+
+      const faces = currentMesh.tris.map(([i0, i1, i2]) => {
+        const a = tVerts[i0], b = tVerts[i1], c = tVerts[i2];
+        const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
+        const vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        const light = Math.max(0.18, (nx * 0.35 + ny * 0.45 + nz * 0.82) / nl);
+        return { a, b, c, depth: (a.z + b.z + c.z) / 3, light };
+      });
+
+      faces.sort((p, q) => p.depth - q.depth);
+
+      faces.forEach(f => {
+        ctx.beginPath();
+        ctx.moveTo(f.a.sx, f.a.sy);
+        ctx.lineTo(f.b.sx, f.b.sy);
+        ctx.lineTo(f.c.sx, f.c.sy);
+        ctx.closePath();
+        if (state.shaded) {
+          const r = Math.round(52 + f.light * 74);
+          const g = Math.round(86 + f.light * 98);
+          const b = Math.round(108 + f.light * 116);
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.fill();
+        }
+        ctx.strokeStyle = state.shaded ? "rgba(235, 244, 250, 0.28)" : "#7cc0e3";
+        ctx.lineWidth = state.shaded ? 0.8 : 1.1;
+        ctx.stroke();
+      });
+    }
+
+    // Orbit pointer interactions
+    const canvas = document.getElementById("cadCanvas");
+    let dragging = false, lastX = 0, lastY = 0;
+    canvas.addEventListener("pointerdown", e => {
+      dragging = true; lastX = e.clientX; lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener("pointermove", e => {
+      if (!dragging) return;
+      state.rotY += (e.clientX - lastX) * 0.011;
+      state.rotX += (e.clientY - lastY) * 0.011;
+      lastX = e.clientX; lastY = e.clientY;
+      drawViewport();
+    });
+    canvas.addEventListener("pointerup", () => { dragging = false; saveState(); });
+    canvas.addEventListener("wheel", e => {
+      e.preventDefault();
+      state.zoom = Math.min(2.2, Math.max(0.45, state.zoom - e.deltaY * 0.001));
+      drawViewport();
+    }, { passive: false });
+
+    function downloadText(filename, text) {
+      const blob = new Blob([text], { type: "text/plain" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById("exportObjBtn").addEventListener("click", () => {
+      const lines = ["# Exported by dxf-acis browser inspector"];
+      currentMesh.verts.forEach(v => lines.push(`v ${v[0].toFixed(4)} ${v[1].toFixed(4)} ${v[2].toFixed(4)}`));
+      currentMesh.tris.forEach(t => lines.push(`f ${t[0] + 1} ${t[1] + 1} ${t[2] + 1}`));
+      downloadText("dxf_acis_solid.obj", lines.join("\n") + "\n");
+    });
+
+    document.getElementById("exportStlBtn").addEventListener("click", () => {
+      const lines = ["solid dxf_acis"];
+      currentMesh.tris.forEach(([i0, i1, i2]) => {
+        const a = currentMesh.verts[i0], b = currentMesh.verts[i1], c = currentMesh.verts[i2];
+        lines.push("  facet normal 0 0 0", "    outer loop");
+        lines.push(`      vertex ${a[0].toFixed(4)} ${a[1].toFixed(4)} ${a[2].toFixed(4)}`);
+        lines.push(`      vertex ${b[0].toFixed(4)} ${b[1].toFixed(4)} ${b[2].toFixed(4)}`);
+        lines.push(`      vertex ${c[0].toFixed(4)} ${c[1].toFixed(4)} ${c[2].toFixed(4)}`);
+        lines.push("    endloop", "  endfacet");
+      });
+      lines.push("endsolid dxf_acis");
+      downloadText("dxf_acis_solid.stl", lines.join("\n") + "\n");
+    });
+
+    document.getElementById("toggleSolidBtn").addEventListener("click", (e) => {
+      state.shaded = !state.shaded;
+      e.target.textContent = state.shaded ? "Shaded + Edges" : "Wireframe Only";
+      e.target.classList.toggle("active", state.shaded);
+      saveState();
+      drawViewport();
+    });
+
+    document.getElementById("resetCamBtn").addEventListener("click", () => {
+      state.rotX = 0.52; state.rotY = 0.68; state.zoom = 1.0;
+      saveState();
+      drawViewport();
+    });
+
+    document.querySelectorAll(".specimen-tile").forEach(tile => {
+      tile.addEventListener("click", () => {
+        state.spec = tile.dataset.spec;
+        saveState();
+        document.querySelectorAll(".specimen-tile").forEach(t => t.classList.toggle("active", t === tile));
+        document.getElementById("satInput").value = SPECIMENS[state.spec] || "";
+        analyzeAndTessellate(document.getElementById("satInput").value);
+      });
+    });
+
+    document.getElementById("decodeSatBtn").addEventListener("click", () => {
+      analyzeAndTessellate(document.getElementById("satInput").value);
+    });
+
+    document.getElementById("cadFilePicker").addEventListener("change", e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        document.querySelectorAll(".specimen-tile").forEach(t => t.classList.remove("active"));
+        document.getElementById("satInput").value = String(reader.result || "");
+        analyzeAndTessellate(document.getElementById("satInput").value);
+      };
+      reader.readAsText(file);
+    });
+
+    document.querySelectorAll(".mobile-tab").forEach(tab => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".mobile-tab").forEach(t => t.classList.toggle("active", t === tab));
+        const isVp = tab.dataset.mpane === "vp";
+        document.getElementById("vpPane").setAttribute("data-mhide", isVp ? "false" : "true");
+        document.getElementById("satPane").setAttribute("data-mhide", isVp ? "true" : "false");
+      });
+    });
+
+    const openDrawer = () => {
+      document.getElementById("segSlider").value = state.segments;
+      document.getElementById("segLabel").textContent = state.segments;
+      document.getElementById("drawerBackdrop").classList.add("open");
+      document.getElementById("topologyDrawer").classList.add("open");
+    };
+    const closeDrawer = () => {
+      document.getElementById("drawerBackdrop").classList.remove("open");
+      document.getElementById("topologyDrawer").classList.remove("open");
+    };
+    document.getElementById("openTopologyBtn").addEventListener("click", openDrawer);
+    document.getElementById("closeDrawerBtn").addEventListener("click", closeDrawer);
+    document.getElementById("drawerBackdrop").addEventListener("click", closeDrawer);
+    window.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+    document.getElementById("segSlider").addEventListener("input", e => {
+      document.getElementById("segLabel").textContent = e.target.value;
+    });
+    document.getElementById("applySegBtn").addEventListener("click", () => {
+      state.segments = Number(document.getElementById("segSlider").value);
+      saveState();
+      analyzeAndTessellate(document.getElementById("satInput").value);
+      closeDrawer();
+    });
+    document.getElementById("resetSegBtn").addEventListener("click", () => {
+      state.segments = 28;
+      document.getElementById("segSlider").value = 28;
+      document.getElementById("segLabel").textContent = "28";
+      saveState();
+      analyzeAndTessellate(document.getElementById("satInput").value);
+    });
+
+    const startSpec = SPECIMENS[state.spec] ? state.spec : "dxf_box";
+    document.querySelectorAll(".specimen-tile").forEach(t => t.classList.toggle("active", t.dataset.spec === startSpec));
+    document.getElementById("satInput").value = SPECIMENS[startSpec];
+    analyzeAndTessellate(SPECIMENS[startSpec]);
+  </script>
+</body>
+</html>

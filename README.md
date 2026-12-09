@@ -1,7 +1,10 @@
 # dxf-acis
 
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-DXF_ACIS_3DSOLID_Manifold_Verifier-4a6f84?style=flat-square&logo=githubactions&logoColor=white)](https://github.com/marketplace/actions/dxf-acis-3dsolid-manifold-verifier) [![Live 3D Solid Inspector](https://img.shields.io/badge/Browser_Demo-3DSOLID_%26_ACIS_3D_Inspector-1c7352?style=flat-square)](https://inception-engine-systems.github.io/dxf-acis/) [![License](https://img.shields.io/badge/License-LGPL_2.1+-162026?style=flat-square)](LICENSE)
+
 Clean-room, zero-dependency, `LGPL-2.1-or-later` Python library, CLI, and native FreeCAD Add-on for importing and reconstructing Autodesk DXF `3DSOLID` / `REGION` / `BODY` / `SURFACE` entities (both obfuscated ASCII `.sat` and binary `.sab` payloads) as well as standalone Spatial ACIS `.sat` and `.sab` files.
 
+- **GitHub Actions Marketplace:** https://github.com/marketplace/actions/dxf-acis-3dsolid-manifold-verifier (`uses: Inception-Engine-Systems/dxf-acis@v0.1.0`)
 - **Live Browser 3DSOLID & ACIS Inspector (Zero Login, 100% Client-Side):** https://inception-engine-systems.github.io/dxf-acis/
 - **Zero-Clone Terminal Run (`uvx`):** `uvx --from git+https://github.com/Inception-Engine-Systems/dxf-acis dxf-acis inspect drawing.dxf`
 

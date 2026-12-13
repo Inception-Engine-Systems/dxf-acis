@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-labelledby="archTitle archDesc">
+  <title id="archTitle">Watertight Manifold Invariants and IEEE-754 Signed-Zero Checks for CAD-to-OpenUSD Pipelines</title>
+  <desc id="archDesc">Clean-Room ACIS B-Rep Decode, Manifold Euler Check &amp; Signed-Zero USD</desc>
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E2DCCF" />
+      <stop offset="100%" stop-color="#D7D0C1" />
+    </linearGradient>
+    <radialGradient id="haloA" cx="16%" cy="18%" r="48%">
+      <stop offset="0%" stop-color="#325061" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#325061" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="haloB" cx="86%" cy="84%" r="46%">
+      <stop offset="0%" stop-color="#B3522D" stop-opacity="0.09" />
+      <stop offset="100%" stop-color="#B3522D" stop-opacity="0" />
+    </radialGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#162026" flood-opacity="0.07" />
+    </filter>
+    <marker id="arrowAccent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#325061" />
+    </marker>
+  </defs>
+
+  <rect width="1200" height="675" fill="url(#bgGrad)" />
+  <rect width="1200" height="675" fill="url(#haloA)" />
+  <rect width="1200" height="675" fill="url(#haloB)" />
+
+  <g stroke="#A59E8E" stroke-width="1" opacity="0.55">
+    <line x1="55" y1="126" x2="1145" y2="126" />
+    <line x1="55" y1="538" x2="1145" y2="538" />
+  </g>
+
+  <text x="55" y="54" font-family="&#x27;IBM Plex Mono&#x27;, monospace" font-size="12" font-weight="600" letter-spacing="1.2" fill="#325061">AOUSD / OPENUSD PROPOSALS (#2) &amp; SPECIFICATIONS (#1/#3)  |  DXF-ACIS CORE</text>
+  <text x="55" y="95" font-family="&#x27;Syne&#x27;, sans-serif" font-size="27" font-weight="700" fill="#162026">Clean-Room ACIS B-Rep Decode, Manifold Euler Check &amp; Signed-Zero USD</text>
+
+  <rect x="935" y="42" width="210" height="36" rx="18" fill="#D8E3E9" stroke="#325061" stroke-opacity="0.45" />
+  <text x="1040" y="65" text-anchor="middle" font-family="&#x27;IBM Plex Mono&#x27;, monospace" font-size="11.5" font-weight="600" fill="#325061">WATERTIGHT MANIFOLD</text>
+
+  <g filter="url(#cardShadow)">
+    <rect x="55" y="165" width="248" height="310" rx="13" fill="#EDE8DD" stroke="#A59E8E" stroke-width="1.6" />
+  </g>
+  <rect x="55" y="165" width="248" height="38" rx="13" fill="#D7D0C1" />
+  <rect x="55" y="187" width="248" height="16" fill="#D7D0C1" />
+  <text x="71" y="189" font-family="&#x27;IBM Plex Mono&#x27;, monospace" font-size="11" font-weight="600" fill="#505D66">01  ACIS DECODE</text>
+  <text x="71" y="239" font-family="&#x27;Syne&#x27;, sans-serif" font-size="19" font-weight="700" fill="#162026">DXF SAT / Binary SAB</text>
+  <line x1="71" y1="257" x2="287" y2="257" stroke="#C8C1B2" stroke-width="1" />
+  <rect x="71" y="277" width="216" height="56" rx="8" fill="#D7D0C1" stroke="#C8C1B2" />
+  <text x="83" y="310" font-family="&#x27;IBM Plex Mono&#x27;, monospace" font-size="12" font-weight="600" fill="#162026">Obfuscated + ACDSDATA</text>
+  <rect x="71" y="351" width="216" height="52" rx="8" fill="#D8E3E9" stroke="#A59E8E" stroke-opacity="0.35" />
+  <text x="83" y="382" font-family="&#x27;Space Grotesk&#x27;, sans-serif" font-size="12.5" font-weight="600" fill="#325061">BLOCKS &amp; INSERT resolve</text>
+  <text x="71" y="447" font-family="&#x27;IBM Plex Mono&#x27;, monospace" font-size="10.5" fill="#64727D">STAGE 01 · VERIFIED GATE</text>
+  <g filter="url(#cardShadow)">
+    <rect x="337" y="165" width="248" height="310" rx="13" fill="#EDE8DD" stroke="#325061" stroke-width="1.6" />
+  </g>
+  <rect x="337" y="165" width="248" height="38" rx="13" fill="#325061" />
+  <rect x="337" y="187" width="248" height="16" fill="#325061" />
+  <text x="353" y="189" font-family="&#x27;IBM Plex Mono&#x27;, monospace" font-size="11" font-weight="600" fill="#FFFFFF">02  B-REP &amp; UV</text>
+  <text x="353" y="239" font-family="&#x27;Syne&#x27;, sans-serif" font-size="19" font-weight="700" fill="#162026">Analytic + NURBS</text>
+  <line x1="353" y1="257" x2="569" y2="257" stroke="#C8C1B2" stroke-width="1" />
+  <rect x="353" y="277" width="216" height="56" rx="8" fill="#D7D0C1" stroke="#C8C1B2" />
+  <text x="365" y="310" font-family="&#x27;IBM Plex Mono&#x27;, monospace" font-size="12" font-weight="600" fill="#162026">FreeCAD Part &amp; OCP</text>
+  <rect x="353" y="351" width="216" height="52" rx="8" fill="#D8E3E9" stroke="#325061" stroke-opacity="0.35" />
+  <text x="365" y="382" font-family="&#x27;Space Grotesk&#x27;, sans-serif" font-size="12.5" font-weight="600" fill="#325061">SurfaceUVProjector trim</text>
+  <text x="353" y="447" font-family="&#x27;IBM Plex Mono&#x27;, monospace" font-size="10.5" fill="#64727D">STAGE 02 · VERIFIED GATE</text>
+  <g filter="url(#cardShadow)">
+    <rect x="619" y="165" width="248" height="310" rx="13" fill="#EDE8DD" stroke="#325061" stroke-width="1.6" />
+  </g>
+  <rect x="619" y="165" width="248" height="38" rx="13" fill="#325061" />
+  <rect x="619" y="187" width="248" height="16" fill="#325061" />
+  <text x="635" y="189" font-family="&#x27;IBM Plex Mono&#x27;, monospace" font-size="11" font-weight="600" fill="#FFFFFF">03  MANIFOLD GATE</text>
+  <text x="635" y="239" font-family="&#x27;Syne&#x27;, sans-serif" font-size="19" font-weight="700" fill="#162026">Edge &amp; Euler Check</text>
+  <line x1="635" y1="257" x2="851" y2="257" stroke="#C8C1B2" stroke-width="1" />
+  <rect x="635" y="277" width="216" height="56" rx="8" fill="#D7D0C1" stroke="#C8C1B2" />
+  <text x="647" y="310" font-family="&#x27;IBM Plex Mono&#x27;, monospace" font-size="12" font-weight="600" fill="#162026">2 faces/edge | V-E+F=2</text>
+  <rect x="635" y="351" width="216" height="52" rx="8" fill="#D8E3E9" stroke="#325061" stroke-opacity="0.35" />
+  <text x="647" y="382" font-family="&#x27;Space Grotesk&#x27;, sans-serif" font-size="12.5" font-weight="600" fill="#325061">Signed volume mm^3 &gt; 0</text>
+  <text x="635" y="447" font-family="&#x27;IBM Plex Mono&#x27;, monospace" font-size="10.5" fill="#64727D">STAGE 03 · VERIFIED GATE</text>
+  <g filter="url(#cardShadow)">
+    <rect x="901" y="165" width="248" height="310" rx="13" fill="#EDE8DD" stroke="#B3522D" stroke-width="1.6" />
+  </g>
+  <rect x="901" y="165" width="248" height="38" rx="13" fill="#B3522D" />
+  <rect x="901" y="187" width="248" height="16" fill="#B3522D" />
+  <text x="917" y="189" font-family="&#x27;IBM Plex Mono&#x27;, monospace" font-size="11" font-weight="600" fill="#FFFFFF">04  OPENUSD EXPORT</text>
+  <text x="917" y="239" font-family="&#x27;Syne&#x27;, sans-serif" font-size="19" font-weight="700" fill="#162026">AOUSD Provenance</text>
+  <line x1="917" y1="257" x2="1133" y2="257" stroke="#C8C1B2" stroke-width="1" />
+  <rect x="917" y="277" width="216" height="56" rx="8" fill="#D7D0C1" stroke="#C8C1B2" />
+  <text x="929" y="310" font-family="&#x27;IBM Plex Mono&#x27;, monospace" font-size="12" font-weight="600" fill="#162026">Preserve IEEE-754 -0.0</text>
+  <rect x="917" y="351" width="216" height="52" rx="8" fill="#F5DFD6" stroke="#B3522D" stroke-opacity="0.35" />
+  <text x="929" y="382" font-family="&#x27;Space Grotesk&#x27;, sans-serif" font-size="12.5" font-weight="600" fill="#B3522D">BrepArray validator parity</text>
+  <text x="917" y="447" font-family="&#x27;IBM Plex Mono&#x27;, monospace" font-size="10.5" fill="#64727D">STAGE 04 · VERIFIED GATE</text>
+  <path d="M 303 320 L 333 320" stroke="#325061" stroke-width="2.4" fill="none" marker-end="url(#arrowAccent)" />
+  <path d="M 585 320 L 615 320" stroke="#325061" stroke-width="2.4" fill="none" marker-end="url(#arrowAccent)" />
+  <path d="M 867 320 L 897 320" stroke="#325061" stroke-width="2.4" fill="none" marker-end="url(#arrowAccent)" />
+
+  <rect x="55" y="562" width="1090" height="58" rx="10" fill="#EDE8DD" stroke="#C8C1B2" />
+  <text x="78" y="596" font-family="&#x27;IBM Plex Mono&#x27;, monospace" font-size="12.5" font-weight="600" fill="#505D66">Aligned with aousd/OpenUSD-proposals#2, aousd/specifications-public#1/#3, and PixarAnimationStudios/OpenUSD</text>
+  <text x="1122" y="596" text-anchor="end" font-family="&#x27;IBM Plex Mono&#x27;, monospace" font-size="11.5" font-weight="600" fill="#325061">WG-2026-05-AOUSD-CAD</text>
+</svg>

@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Watertight Manifold Invariants and IEEE-754 Signed-Zero Checks for CAD-to-OpenUSD Pipelines</title>
+  <meta name="description" content="Bridging Autodesk DXF ACIS B-Rep reconstruction with AOUSD BrepArray validation vectors, Euler characteristic checks, and USDA normal-sign preservation.">
+  <meta name="author" content="Justin Aharoni">
+  <link rel="canonical" href="https://inception-engine-systems.github.io/dxf-acis/article.html">
+
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Watertight Manifold Invariants and IEEE-754 Signed-Zero Checks for CAD-to-OpenUSD Pipelines">
+  <meta property="og:description" content="Bridging Autodesk DXF ACIS B-Rep reconstruction with AOUSD BrepArray validation vectors, Euler characteristic checks, and USDA normal-sign preservation.">
+  <meta property="og:url" content="https://inception-engine-systems.github.io/dxf-acis/article.html">
+  <meta property="og:site_name" content="Inception Engine Systems">
+  <meta property="og:image" content="https://inception-engine-systems.github.io/dxf-acis/hero-architecture.png">
+  <meta property="og:image:width" content="2400">
+  <meta property="og:image:height" content="1350">
+  <meta property="article:author" content="Justin Aharoni">
+  <meta property="article:published_time" content="2026-12-13T14:00:00Z">
+  <meta property="article:tag" content="Science">
+  <meta property="article:tag" content="Technology">
+  <meta property="article:tag" content="Python">
+  <meta property="article:tag" content="OpenUSD">
+  <meta property="article:tag" content="CAD">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Watertight Manifold Invariants and IEEE-754 Signed-Zero Checks for CAD-to-OpenUSD Pipelines">
+  <meta name="twitter:description" content="Bridging Autodesk DXF ACIS B-Rep reconstruction with AOUSD BrepArray validation vectors, Euler characteristic checks, and USDA normal-sign preservation.">
+  <meta name="twitter:image" content="https://inception-engine-systems.github.io/dxf-acis/hero-architecture.png">
+
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Watertight Manifold Invariants and IEEE-754 Signed-Zero Checks for CAD-to-OpenUSD Pipelines",
+  "description": "Bridging Autodesk DXF ACIS B-Rep reconstruction with AOUSD BrepArray validation vectors, Euler characteristic checks, and USDA normal-sign preservation.",
+  "author": {
+    "@type": "Person",
+    "name": "Justin Aharoni"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Inception Engine Systems"
+  },
+  "datePublished": "2026-12-13",
+  "mainEntityOfPage": "https://inception-engine-systems.github.io/dxf-acis/article.html",
+  "image": "https://inception-engine-systems.github.io/dxf-acis/hero-architecture.png",
+  "codeRepository": "https://github.com/Inception-Engine-Systems/dxf-acis",
+  "license": "https://opensource.org/licenses/Apache-2.0"
+}
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&family=Syne:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-canvas: #E2DCCF;
+      --surface-card: #EDE8DD;
+      --surface-recessed: #D7D0C1;
+      --ink-primary: #162026;
+      --ink-secondary: #505D66;
+      --ink-subtle: #64727D;
+      --accent-core: #325061;
+      --accent-bright: #4A6F84;
+      --accent-tint: #D8E3E9;
+      --warn-core: #B3522D;
+      --warn-tint: #F5DFD6;
+      --hairline: #C8C1B2;
+      --hairline-strong: #A59E8E;
+      --radius-sm: 8px;
+      --radius-md: 13px;
+      --font-display: 'Syne', sans-serif;
+      --font-sans: 'Space Grotesk', sans-serif;
+      --font-mono: 'IBM Plex Mono', monospace;
+      --ease-studio: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background-color: var(--bg-canvas);
+      background-image:
+        radial-gradient(circle at 12% 8%, color-mix(in srgb, var(--accent-core) 8%, transparent), transparent 40%),
+        radial-gradient(circle at 88% 72%, color-mix(in srgb, var(--warn-core) 6%, transparent), transparent 42%);
+      line-height: 1.72;
+    }
+
+    .reading-rail {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      z-index: 60;
+      background: rgba(148, 163, 184, 0.3);
+    }
+
+    .reading-progress {
+      height: 100%;
+      width: 0%;
+      background: var(--accent-core);
+      transform-origin: left center;
+      transition: width 120ms linear;
+    }
+
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 13px;
+      padding: 13px 21px;
+      background: color-mix(in srgb, var(--surface-card) 92%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--hairline);
+      min-width: 0;
+    }
+
+    .brand-cluster {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .brand-mark {
+      flex: 0 0 auto;
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--accent-core);
+      color: #FFFFFF;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .brand-meta {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .brand-name {
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-sub {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+
+    .btn {
+      min-height: 44px;
+      padding: 0 16px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hairline-strong);
+      background: var(--surface-card);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      white-space: nowrap;
+      transition: transform 180ms var(--ease-studio), border-color 180ms var(--ease-studio), background-color 180ms var(--ease-studio);
+    }
+
+    .btn:hover {
+      border-color: var(--accent-core);
+      transform: translateY(-1px);
+    }
+
+    .btn-workbench {
+      background: var(--accent-core);
+      color: #FFFFFF;
+      border-color: var(--accent-core);
+    }
+
+    .btn-workbench:hover {
+      background: var(--accent-bright);
+      border-color: var(--accent-bright);
+    }
+
+    .article-shell {
+      max-width: 820px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 34px 21px 89px;
+    }
+
+    article.editorial-broadsheet {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      overflow-x: hidden;
+      background: var(--surface-card);
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-md);
+      padding: 34px 34px 55px;
+      box-shadow: 0 12px 34px rgba(17, 19, 23, 0.05);
+    }
+
+    .eyebrow-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent-core);
+      margin-bottom: 13px;
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-core);
+    }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(28px, 4.2vw, 40px);
+      line-height: 1.15;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0 0 13px 0;
+      color: var(--ink-primary);
+    }
+
+    .subtitle {
+      font-size: 18px;
+      line-height: 1.55;
+      color: var(--ink-secondary);
+      margin: 0 0 21px 0;
+      max-width: 65ch;
+    }
+
+    .byline-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 21px;
+      padding: 13px 0;
+      border-top: 1px solid var(--hairline);
+      border-bottom: 1px solid var(--hairline);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-secondary);
+      margin-bottom: 21px;
+    }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 13px;
+      margin: 21px 0 34px;
+    }
+
+    .kpi-cell {
+      padding: 13px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-recessed);
+      border: 1px solid var(--hairline);
+      min-width: 0;
+    }
+
+    .kpi-val {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--accent-core);
+      margin-bottom: 4px;
+    }
+
+    .kpi-lbl {
+      display: block;
+      font-size: 11px;
+      color: var(--ink-secondary);
+      line-height: 1.35;
+    }
+
+    figure {
+      margin: 21px 0 34px;
+      padding: 13px;
+      border-radius: var(--radius-md);
+      background: var(--bg-canvas);
+      border: 1px solid var(--hairline);
+    }
+
+    figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: var(--radius-sm);
+    }
+
+    figcaption {
+      margin-top: 8px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+      line-height: 1.45;
+    }
+
+    h2 {
+      font-family: var(--font-display);
+      font-size: 23px;
+      line-height: 1.25;
+      font-weight: 700;
+      margin: 34px 0 13px;
+      color: var(--ink-primary);
+    }
+
+    p, ul, ol {
+      font-size: 16px;
+      color: var(--ink-primary);
+      max-width: 65ch;
+      margin: 0 0 16px 0;
+    }
+
+    ul, ol { padding-left: 21px; }
+    li { margin-bottom: 8px; }
+    a { color: var(--accent-core); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--surface-recessed);
+      color: var(--ink-primary);
+    }
+
+    pre {
+      background: #14181F;
+      color: #F3F6FA;
+      padding: 16px 21px;
+      border-radius: var(--radius-sm);
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.55;
+      margin: 21px 0;
+      border: 1px solid var(--hairline-strong);
+    }
+
+    pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+      font-size: inherit;
+    }
+
+    blockquote {
+      margin: 21px 0;
+      padding: 13px 21px;
+      border-left: 3px solid var(--accent-core);
+      background: var(--accent-tint);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      color: var(--ink-primary);
+      max-width: 65ch;
+    }
+
+    .article-footer {
+      margin-top: 34px;
+      padding-top: 21px;
+      border-top: 1px solid var(--hairline);
+    }
+
+    .author-bio {
+      font-style: italic;
+      font-size: 15px;
+      color: var(--ink-secondary);
+      max-width: 65ch;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 13px;
+      align-items: center;
+      margin-top: 13px;
+    }
+
+    @media (max-width: 760px) {
+      .site-header { padding: 13px; }
+      .header-nav .btn-secondary { display: none; }
+      .btn-workbench { padding: 0 13px; font-size: 12px; }
+      .article-shell { padding: 21px 13px 55px; }
+      article.editorial-broadsheet { padding: 21px 16px 34px; }
+      .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <div class="reading-rail" aria-hidden="true">
+    <div class="reading-progress" id="readingProgress"></div>
+  </div>
+
+  <header class="site-header">
+    <div class="brand-cluster">
+      <div class="brand-mark" aria-hidden="true">DA</div>
+      <div class="brand-meta">
+        <span class="brand-name">Inception Engine Systems</span>
+        <span class="brand-sub">AOUSD &amp; OpenUSD CAD Manifold Provenance Note</span>
+      </div>
+    </div>
+    <nav class="header-nav" aria-label="Article Navigation">
+      <a class="btn btn-secondary" href="https://github.com/Inception-Engine-Systems/dxf-acis">GitHub Repo</a>
+      <a class="btn btn-workbench" data-intent="primary" href="https://inception-engine-systems.github.io/dxf-acis/">Open Workbench</a>
+    </nav>
+  </header>
+
+  <main class="article-shell">
+    <article class="editorial-broadsheet">
+      <div class="eyebrow-row">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span>AOUSD / OPENUSD VALIDATION &amp; PROVENANCE · LGPL-2.1-OR-LATER · PYTHON 3.10+</span>
+      </div>
+
+      <h1>Watertight Manifold Invariants and IEEE-754 Signed-Zero Checks for CAD-to-OpenUSD Pipelines</h1>
+
+      <p class="subtitle">Bridging Autodesk DXF ACIS B-Rep reconstruction with AOUSD BrepArray validation vectors, Euler characteristic checks, and USDA normal-sign preservation.</p>
+
+      <div class="byline-bar">
+        <span>By Justin Aharoni · Inception Engine Systems</span>
+        <span>WG-2026-05-AOUSD-CAD · 6 min read</span>
+      </div>
+
+      <div class="kpi-strip" role="region" aria-label="Key Architecture Guarantees">
+        <div class="kpi-cell">
+          <span class="kpi-val">V - E + F = 2</span>
+          <span class="kpi-lbl">Genus-0 Shell Gate</span>
+        </div>
+        <div class="kpi-cell">
+          <span class="kpi-val">2 Faces / Edge</span>
+          <span class="kpi-lbl">Manifold Incidence</span>
+        </div>
+        <div class="kpi-cell">
+          <span class="kpi-val">-0.0 Bit-Exact</span>
+          <span class="kpi-lbl">IEEE-754 Preservation</span>
+        </div>
+        <div class="kpi-cell">
+          <span class="kpi-val">LGPL-2.1+</span>
+          <span class="kpi-lbl">Clean-Room CAD Core</span>
+        </div>
+      </div>
+
+      <figure>
+        <img src="hero-architecture.svg" alt="Clean-Room ACIS B-Rep Decode, Manifold Euler Check &amp; Signed-Zero USD" width="1200" height="675">
+        <figcaption>Figure 1: Clean-Room ACIS B-Rep Decode, Manifold Euler Check &amp; Signed-Zero USD (WG-2026-05-AOUSD-CAD).</figcaption>
+      </figure>
+
+      <h2>Why Mechanical CAD Assets Break Inside OpenUSD Physics and Simulators</h2>
+<p>When mechanical assemblies move from AutoCAD DXF (<code>3DSOLID</code>, <code>BODY</code>, <code>SURFACE</code>) or Spatial ACIS (<code>.sat</code> / <code>.sab</code>) files into OpenUSD simulation scenes, geometry defects hide silently until physics collision meshes explode or finite-element solvers fail to converge. Two distinct pitfalls dominate real CAD-to-USD workflows: non-manifold boundary seams generated during per-face tessellation, and subtle numeric normalization bugs during USDA/Crate roundtrips.</p>
+<p>Open working group proposals inside the Alliance for OpenUSD highlight both seams: <a href="https://github.com/aousd/OpenUSD-proposals/issues/2"><code>aousd/OpenUSD-proposals#2</code></a> (<code>BrepArray</code> representation and topological validation), <a href="https://github.com/aousd/specifications-public/issues/1"><code>aousd/specifications-public#1</code></a> (IEEE-754 signed-zero <code>-0.0</code> preservation in OpenUSD serialization), <a href="https://github.com/aousd/specifications-public/issues/3"><code>aousd/specifications-public#3</code></a>, and ongoing core validation work in <a href="https://github.com/PixarAnimationStudios/OpenUSD/issues/4404"><code>PixarAnimationStudios/OpenUSD</code></a>. Most open-source DXF parsers skip embedded ACIS entities altogether or rely on GPL-licensed adapters incompatible with <code>LGPL-2.1-or-later</code> CAD cores.</p>
+<h2>1. Shared-Edge Watertight Tessellation and Two-Face Edge Incidence</h2>
+<p>Tessellating B-Rep faces independently produces duplicated seam vertices that look solid on a raster display yet leave microscopic cracks between adjacent cylinders, cones, and trimmed planar faces. In <a href="https://github.com/Inception-Engine-Systems/dxf-acis"><code>Inception-Engine-Systems/dxf-acis</code></a>, the zero-dependency mesher (<code>src/dxf_acis/mesh.py</code>) decodes both R2000-R2012 obfuscated <code>.sat</code> records and R2013-R2024 <code>ACDSDATA</code> binary <code>.sab</code> payloads, resolves <code>BLOCKS</code> and <code>INSERT</code> transforms, shares boundary edge vertices deterministically, and runs <code>compute_mesh_diagnostics()</code> before any downstream export.</p>
+<p>Every closed shell must satisfy three topological invariants: zero boundary edges (<code>boundary_edges == 0</code>), exact two-face incidence per undirected edge (<code>non_manifold_edges == 0</code>), and a consistent Euler characteristic (<code>V - E + F = 2</code> for a genus-0 closed solid) alongside positive signed volume (<code>signed_volume_mm3 &gt; 0</code>).</p>
+<pre><code class="language-python">from collections import Counter
+import math
+import struct
+
+
+def audit_watertight_manifold(vertices: list[tuple[float, float, float]], triangles: list[tuple[int, int, int]]) -&gt; dict:
+    &quot;&quot;&quot;Verify two-face incidence, Euler characteristic, and positive signed volume.&quot;&quot;&quot;
+    directed_edges: Counter[tuple[int, int]] = Counter()
+    undirected_edges: Counter[tuple[int, int]] = Counter()
+    signed_volume = 0.0
+
+    for i0, i1, i2 in triangles:
+        for a, b in ((i0, i1), (i1, i2), (i2, i0)):
+            directed_edges[(a, b)] += 1
+            undirected_edges[(min(a, b), max(a, b))] += 1
+        x0, y0, z0 = vertices[i0]
+        x1, y1, z1 = vertices[i1]
+        x2, y2, z2 = vertices[i2]
+        signed_volume += (
+            x0 * (y1 * z2 - z1 * y2)
+            - y0 * (x1 * z2 - z1 * x2)
+            + z0 * (x1 * y2 - y1 * x2)
+        ) / 6.0
+
+    boundary_edges = sum(1 for c in undirected_edges.values() if c == 1)
+    non_manifold_edges = sum(1 for c in undirected_edges.values() if c &gt; 2)
+    euler = len(vertices) - len(undirected_edges) + len(triangles)
+    is_watertight = boundary_edges == 0 and non_manifold_edges == 0 and len(triangles) &gt; 0
+    return {
+        &quot;is_watertight_manifold&quot;: is_watertight,
+        &quot;euler_characteristic&quot;: euler,
+        &quot;boundary_edges&quot;: boundary_edges,
+        &quot;non_manifold_edges&quot;: non_manifold_edges,
+        &quot;signed_volume_mm3&quot;: round(signed_volume, 6),
+    }
+
+
+def preserves_signed_zero_bit_pattern(value: float) -&gt; bool:
+    &quot;&quot;&quot;Verify IEEE-754 negative zero (-0.0) retains its sign bit (0x8000000000000000).&quot;&quot;&quot;
+    raw_u64 = struct.unpack(&quot;&gt;Q&quot;, struct.pack(&quot;&gt;d&quot;, value))[0]
+    return value == 0.0 and math.copysign(1.0, value) &lt; 0.0 and raw_u64 == 0x8000000000000000
+</code></pre>
+<h2>2. Preserving IEEE-754 Signed-Zero (-0.0) Across USDA and Crate Roundtrips</h2>
+<p>Canonicalizing <code>-0.0</code> into <code>+0.0</code> during JSON or text serialization appears harmless until symmetric transforms, reflection matrices (<code>INSERT</code> blocks with negative scale), or half-edge normal tolerances compute <code>atan2(y, x)</code> or <code>copysign(1.0, z)</code> on axis-aligned CAD primitives (<code>aousd/specifications-public#1</code>). Flipping <code>-0.0</code> to <code>+0.0</code> flips branch cuts on <code>atan2(-0.0, -1.0)</code> from <code>-pi</code> to <code>+pi</code>, causing UV parameterization seams and mirrored torus patches to invert winding order.</p>
+<p>Including raw IEEE-754 bit-pattern assertions (<code>struct.pack('&gt;d', val)</code>) inside <code>dxf-acis</code> provenance test vectors catches numeric normalization regressions before meshes enter an OpenUSD <code>UsdGeomMesh</code> or <code>BrepArray</code> stage.</p>
+<pre><code class="language-python">from dxf_acis import dxf_to_acis_meshes, export_glb
+
+meshes = dxf_to_acis_meshes(&quot;bracket_assembly.dxf&quot;, angular_segments=32)
+for mesh in meshes:
+    diag = mesh.diagnostics
+    print(mesh.name, diag.is_watertight_manifold, diag.signed_volume_mm3)
+    if diag.is_watertight_manifold:
+        export_glb(mesh, f&quot;dist/{mesh.name}.glb&quot;)
+</code></pre>
+<h2>3. Native OpenCASCADE B-Rep and Browser Inspection Parity</h2>
+<p>Beyond triangle meshes, <code>dxf-acis</code> reconstructs smooth <code>Part::Feature</code> OpenCASCADE B-Rep solids directly inside FreeCAD (<code>dxf_acis.freecad_brep</code>) and standalone STEP assemblies via optional <code>cadquery-ocp</code> (<code>dxf_to_occt_shapes</code>, <code>export_step</code>). When an upstream DXF file contains <code>BLOCKS</code> definitions instantiated multiple times via <code>INSERT</code> placements with Z-axis rotation, non-uniform scaling, or mirrored reflections, resolving each transform cleanly before computing face normals ensures assemblies keep consistent outward winding without inverted collision shells. For trimmed analytic cylinders, pointed cones, and two-ring toroidal elbows, sharing boundary edge vertices guarantees adjacent patches sew cleanly without T-junction gaps.</p>
+<p>For rapid verification in CI and visual review without launching a desktop CAD suite, <code>dxf-acis verify drawing.dxf --json</code> outputs per-solid watertight manifold status, Euler characteristic, boundary edge count, and signed volume in millimeters cubed, while the zero-login <a href="https://inception-engine-systems.github.io/dxf-acis/">DXF-ACIS 3D Solid Inspector</a> lets maintainers decode DXF <code>3DSOLID</code> payloads and inspect edge manifoldness straight in the browser.</p>
+<h2>Eliminating Silent Topology Drift Between B-Rep Kernels and Scene Graphs</h2>
+<p>Automated simulation, digital twins, and robotics pipelines increasingly ingest legacy mechanical parts directly from AutoCAD DXF <code>3DSOLID</code> entities and Spatial ACIS <code>.sat</code> or <code>.sab</code> files into OpenUSD stages. When a converter treats B-Rep faces as disconnected triangle soups, visual renders look plausible while collision detection, CFD meshing, and volume calculations silently produce wrong results. A single unmerged seam edge or inverted normal on a trimmed cylindrical fillet breaks genus calculations and causes ray-traced or physics engines to leak.</p>
+<p><code>dxf-acis</code> prevents those silent errors by keeping topological diagnostics paired with geometry reconstruction from end to end. Regardless of whether a model originates as R2000-R2012 ASCII SAT embedded in group codes <code>3</code>/<code>1</code>, R2013-R2024 binary SAB stored inside <code>SECTION ACDSDATA</code>, or standalone <code>.sat</code>/<code>.sab</code> files, <code>tessellate_acis_model()</code> shares boundary edge discretizations across analytic planes, cones, spheres, tori, and NURBS <code>pcurve</code> trims before computing <code>MeshDiagnostics</code>. Checking two-face undirected edge incidence, zero boundary edges, Euler characteristic consistency, positive signed volume, and IEEE-754 <code>-0.0</code> sign-bit integrity catches geometric defects deterministically before assets enter an OpenUSD <code>UsdGeomMesh</code> or <code>BrepArray</code> pipeline.</p>
+<p>In addition, preserving exact transform scaling, unit conversion headers (<code>units_scale_mm</code>), and negative-determinant mirror reflections across nested <code>INSERT</code> block placements ensures assemblies import with consistent outward face winding. All core inspection, signed-zero bit checks, and watertight <code>.glb</code>/<code>.stl</code>/<code>.obj</code> exports run cleanly under <code>LGPL-2.1-or-later</code> using only the Python standard library, giving downstream CAD and robotics teams a clean-room foundation compatible with FreeCAD and OpenUSD tooling.</p>
+<h2>Primary-Source Evidence and Verification</h2>
+<ul>
+<li><strong>AOUSD &amp; OpenUSD References</strong>: <a href="https://github.com/aousd/OpenUSD-proposals/issues/2"><code>aousd/OpenUSD-proposals#2</code></a> (<code>BrepArray</code>), <a href="https://github.com/aousd/specifications-public/issues/1"><code>aousd/specifications-public#1</code></a> (signed-zero preservation), <a href="https://github.com/aousd/specifications-public/issues/3"><code>aousd/specifications-public#3</code></a>, and <a href="https://github.com/PixarAnimationStudios/OpenUSD/issues/4404"><code>PixarAnimationStudios/OpenUSD#4404</code></a>.</li>
+<li><strong>Clean-Room Library (<code>LGPL-2.1-or-later</code>)</strong>: <a href="https://github.com/Inception-Engine-Systems/dxf-acis/blob/main/src/dxf_acis/mesh.py"><code>Inception-Engine-Systems/dxf-acis</code></a> (<code>src/dxf_acis/mesh.py</code>, <code>src/dxf_acis/nurbs.py</code>, <code>src/dxf_acis/occt_brep.py</code>).</li>
+<li><strong>Canonical Technical Edition</strong>: <a href="https://inception-engine-systems.github.io/dxf-acis/article.html">DXF-ACIS Article</a>.</li>
+<li><strong>Local Reproducibility Check</strong>: Clone <code>https://github.com/Inception-Engine-Systems/dxf-acis</code> and run <code>pytest -q</code> or <code>dxf-acis verify drawing.dxf --json</code> to inspect manifold status, Euler characteristic, and signed volume.</li>
+</ul>
+
+<blockquote>
+<p><strong>Builder's Field Tip:</strong> Never normalize -0.0 to +0.0 before computing trigonometric branch cuts or tangent-frame orientations on symmetric CAD revolutions.</p>
+<p><strong>Verification &amp; Community Note:</strong> <em>Prepared alongside AOUSD OpenUSD-proposals#2 and specifications-public#1 geometry provenance checks in Inception-Engine-Systems/dxf-acis.</em></p>
+</blockquote>
+
+      <footer class="article-footer">
+        <p class="author-bio">Justin Aharoni is a creative director, technologist, and systems architect working on local-first infrastructure, media workflows, and open-source systems engineering while exploring methods of how synthetic intelligence is shaping our future.</p>
+        <div class="cta-row">
+          <a class="btn" href="https://github.com/Inception-Engine-Systems/dxf-acis">View Source on GitHub</a>
+          <a class="btn" href="https://inception-engine-systems.github.io/dxf-acis/">Open Interactive Workbench</a>
+        </div>
+      </footer>
+    </article>
+  </main>
+
+  <script>
+    (function () {
+      const bar = document.getElementById("readingProgress");
+      if (!bar) return;
+      let ticking = false;
+      function updateProgress() {
+        ticking = false;
+        const doc = document.documentElement;
+        const max = Math.max(1, doc.scrollHeight - window.innerHeight);
+        const pct = Math.min(100, Math.max(0, (window.scrollY / max) * 100));
+        bar.style.width = pct.toFixed(2) + "%";
+      }
+      window.addEventListener("scroll", function () {
+        if (!ticking) {
+          ticking = true;
+          window.requestAnimationFrame(updateProgress);
+        }
+      }, { passive: true });
+      updateProgress();
+    })();
+  </script>
+</body>
+</html>

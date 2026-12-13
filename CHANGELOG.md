@@ -5,6 +5,11 @@ All notable changes to `dxf-acis` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-13
+
+### Added
+- AOUSD manifold provenance validation vectors (`docs/aousd-validation-vectors.json`) and test suite (`tests/test_aousd_manifold_provenance.py`) verifying SHA-256 fixture provenance, closed watertight manifold topology, Euler characteristic invariants, and GLB binary export.
+
 ## [0.1.0] - 2026-11-22 (Private Release Candidate)
 
 ### Added

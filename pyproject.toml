@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dxf-acis"
-version = "0.1.0"
+version = "1.1.0"
 description = "Clean-room, zero-dependency DXF ACIS (SAT/SAB) parser, watertight manifold mesher, and OpenCASCADE B-Rep builder"
 requires-python = ">=3.10"
 license = "LGPL-2.1-or-later"

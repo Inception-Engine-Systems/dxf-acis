@@ -1,0 +1,92 @@
+{
+  "schemaVersion": "1.0.0",
+  "standard": "AOUSD-Core-Manifold-Provenance-v1",
+  "package": "dxf-acis",
+  "version": "1.1.0",
+  "vectors": [
+    {
+      "fixture": "ezdxf_3dsolids.dxf",
+      "sha256": "8193d9917354a9165d500098aa31209218f0b3d6bf3b24632b89003295806c4d",
+      "format": "dxf",
+      "expectedSolidCount": 5,
+      "requireWatertightManifold": true,
+      "firstSolid": {
+        "vertexCount": 33,
+        "faceCount": 62,
+        "boundaryEdges": 0,
+        "nonManifoldEdges": 0,
+        "eulerChi": 2
+      }
+    },
+    {
+      "fixture": "ezdxf_sphere.dxf",
+      "sha256": "1c2153e18500ef3f14a9a288292a6105a008a80632932286d33f001c386b336e",
+      "format": "dxf",
+      "expectedSolidCount": 1,
+      "requireWatertightManifold": true,
+      "firstSolid": {
+        "vertexCount": 482,
+        "faceCount": 960,
+        "boundaryEdges": 0,
+        "nonManifoldEdges": 0,
+        "eulerChi": 2
+      }
+    },
+    {
+      "fixture": "ezdxf_torus_r2000.dxf",
+      "sha256": "d630733aaeb3702a374ad9fef4f4dfaa4001eb6a7f82f72ef2f780ddcdac197e",
+      "format": "dxf",
+      "expectedSolidCount": 1,
+      "requireWatertightManifold": true,
+      "firstSolid": {
+        "vertexCount": 512,
+        "faceCount": 1024,
+        "boundaryEdges": 0,
+        "nonManifoldEdges": 0,
+        "eulerChi": 0
+      }
+    },
+    {
+      "fixture": "ansys_implant_rod.sat",
+      "sha256": "954df3cf5025d1a0412a1deae3ee3c9e11d901f81196f70358cf6a647f39c84b",
+      "format": "sat",
+      "expectedSolidCount": 1,
+      "requireWatertightManifold": true,
+      "firstSolid": {
+        "vertexCount": 64,
+        "faceCount": 124,
+        "boundaryEdges": 0,
+        "nonManifoldEdges": 0,
+        "eulerChi": 2
+      }
+    },
+    {
+      "fixture": "rosetta_solid.cone.asym.sat",
+      "sha256": "93eb96abb03544efaed1d9f51a2d5574944b731a161ac7019c7dfb3fc7ed3de8",
+      "format": "sat",
+      "expectedSolidCount": 1,
+      "requireWatertightManifold": true,
+      "firstSolid": {
+        "vertexCount": 21,
+        "faceCount": 38,
+        "boundaryEdges": 0,
+        "nonManifoldEdges": 0,
+        "eulerChi": 2
+      }
+    },
+    {
+      "fixture": "standin-box-r2000-sat.dxf",
+      "sha256": "9f9c7e344d49fd4d0dc8a286a80af5b71ca3093fd5cccb5dbd21ecfbc0aa66c9",
+      "format": "dxf",
+      "expectedSolidCount": 1,
+      "requireWatertightManifold": true,
+      "firstSolid": {
+        "vertexCount": 8,
+        "faceCount": 12,
+        "boundaryEdges": 0,
+        "nonManifoldEdges": 0,
+        "eulerChi": 2
+      }
+    }
+  ]
+}

@@ -51,7 +51,7 @@ from .occt_brep import (
     export_step,
 )
 
-__version__ = "0.1.0"
+__version__ = "1.1.0"
 
 __all__ = [
     "ACIS_DXF_ENTITY_TYPES",

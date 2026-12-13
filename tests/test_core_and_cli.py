@@ -583,7 +583,7 @@ def _bbox(verts: list[tuple[float, float, float]]) -> tuple[tuple[float, float, 
 
 
 def test_package_metadata_and_zero_dep_imports() -> None:
-    assert dxf_acis.__version__ == "0.1.0"
+    assert dxf_acis.__version__ == "1.1.0"
     assert hasattr(dxf_acis, "export_stl")
     assert hasattr(dxf_acis, "load_acis_models")
     assert hasattr(dxf_acis, "dxf_to_occt_shapes")

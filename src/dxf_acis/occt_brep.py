@@ -374,6 +374,49 @@ def build_occt_shape_from_model(
         warnings.append(f"OCCT: unsupported curve '{ctype}' on edge ${edge_id}.")
         return None
 
+    def _acis_tolerance(rec: AcisRecord) -> float:
+        """Tolerance stored on an ACIS tolerant edge or vertex (tedge/tvertex): its last real token. 0 otherwise."""
+        if not rec.entity_type.startswith(("tedge", "tvertex")):
+            return 0.0
+        for tok in reversed(rec.tokens):
+            if isinstance(tok, float):
+                return abs(tok)
+        return 0.0
+
+    def _loop_tolerance(coedge_ids: list[int]) -> float:
+        tol = 0.0
+        for cid in coedge_ids:
+            eid = _find_ref_by_type(model, model.records[cid], "edge")
+            if eid is None:
+                continue
+            erec = model.records[eid]
+            tol = max(tol, _acis_tolerance(erec))
+            for vid in _parse_edge_info(erec)[:2]:
+                if vid is not None:
+                    tol = max(tol, _acis_tolerance(model.records[vid]))
+        return tol
+
+    def _connect_tolerant_wire(edges: Any, tol: float) -> Any | None:
+        """Join edges whose ends miss each other by up to `tol` (ACIS tolerant topology) into one closed wire."""
+        from OCP.ShapeAnalysis import ShapeAnalysis_FreeBounds
+        from OCP.ShapeFix import ShapeFix_Wire
+        from OCP.TopTools import TopTools_HSequenceOfShape
+
+        seq = TopTools_HSequenceOfShape()
+        for edge in edges:
+            seq.Append(edge)
+        joined = TopTools_HSequenceOfShape()
+        ShapeAnalysis_FreeBounds.ConnectEdgesToWires_s(seq, tol, False, joined)
+        if joined.Length() != 1:
+            return None
+        fix = ShapeFix_Wire()
+        fix.Load(TopoDS.Wire_s(joined.Value(1)))
+        fix.SetPrecision(tol)
+        fix.SetMaxTolerance(tol)
+        fix.FixConnected(tol)
+        fix.FixClosed(tol)
+        return fix.Wire()
+
     def _build_wires(face_id: int) -> tuple[list[Any], list[tuple[float, float, float]]]:
         from OCP.TopTools import TopTools_ListOfShape
 
@@ -405,6 +448,16 @@ def build_occt_shape_from_model(
                 wb.Add(elist)
                 if wb.IsDone():
                     wires.append(wb.Wire())
+                    continue
+                # ACIS tolerant edges/vertices (tedge/tvertex) let curve ends miss their vertices by up to a stored
+                # tolerance; the strict wire builder rejects such a loop and the face used to be dropped silently.
+                tol = _loop_tolerance(co_ids)
+                tolerant_wire = _connect_tolerant_wire(elist, 2.0 * tol) if tol > 0.0 else None
+                if tolerant_wire is not None:
+                    wires.append(tolerant_wire)
+                    warnings.append(f"OCCT: loop ${lid} on face ${face_id} joined within ACIS tolerance {tol:.3g}.")
+                else:
+                    warnings.append(f"OCCT: could not close loop ${lid} on face ${face_id}.")
         return wires, apex_pts
 
     def _collect_shell_faces(shell_id: int) -> list[int]:

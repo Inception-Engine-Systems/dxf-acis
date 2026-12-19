@@ -112,3 +112,48 @@ def test_occt_mitred_sweep_uses_exact_cylinders() -> None:
     volume, centroid, res = occt_volume_centroid(load_solids()["269"])
     assert res.is_solid and res.is_valid_brep
     assert_matches_autocad("269", volume, centroid)
+
+
+def _make_arcs_tolerant(lm: Any, gap: float, tol: float) -> int:
+    """Turn the open arcs of a solid into ACIS tolerant edges whose curves miss their vertices by `gap`.
+
+    This is the topology AutoCAD writes for tedge/tvertex records (seen with tolerances of ~3e-4 to 7e-4 drawing
+    units on survey-scale parcel solids): the plain record plus a trailing tolerance. AutoCAD will not produce
+    one on demand, so the fixture's arc extrusion is converted in memory.
+    """
+    records = lm.model.records
+    curves = set()
+    for rid, rec in records.items():
+        if rec.entity_type != "ellipse-curve":
+            continue
+        for i, tok in enumerate(rec.tokens):
+            if isinstance(tok, tuple) and tok[0] == "pos":
+                x, y, z = tok[1]
+                rec.tokens[i] = ("pos", (x + gap, y, z))
+                curves.add(rid)
+                break
+    edges = 0
+    for rec in records.values():
+        refs = {t[1] for t in rec.tokens if isinstance(t, tuple) and t[0] == "ref"}
+        if rec.entity_type != "edge" or not refs & curves:
+            continue
+        rec.entity_type = "tedge-edge"
+        rec.tokens.extend([tol, 22300])
+        edges += 1
+        for vid in refs:
+            if vid in records and records[vid].entity_type == "vertex":
+                records[vid].entity_type = "tvertex-vertex"
+                records[vid].tokens.extend([-1.0, -1.0, tol])
+    return edges
+
+
+@requires_ocp
+def test_occt_closes_loops_with_acis_tolerant_edges() -> None:
+    """Faces bounded by tolerant edges used to be dropped silently, leaving an open shell (200 instead of 631.9)."""
+    lm = load_solids()["2AE"]
+    assert _make_arcs_tolerant(lm, gap=3e-4, tol=5e-4) == 4
+    volume, centroid, res = occt_volume_centroid(lm)
+    assert res.is_solid and res.is_valid_brep
+    assert volume == pytest.approx(REFERENCE["2AE"]["volume"], rel=1e-4)
+    assert centroid == pytest.approx(tuple(REFERENCE["2AE"]["centroid"]), abs=1e-3)
+    assert any("joined within ACIS tolerance" in w for w in res.warnings)

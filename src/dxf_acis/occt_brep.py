@@ -496,6 +496,16 @@ def build_occt_shape_from_model(
                 vol = chk_vol
         return outward_sh, vol
 
+    def _box_holds(outer: Any, inner: Any) -> bool:
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepBndLib import BRepBndLib
+
+        box_o, box_i = Bnd_Box(), Bnd_Box()
+        BRepBndLib.Add_s(outer, box_o)
+        BRepBndLib.Add_s(inner, box_i)
+        lo, hi = box_o.Get(), box_i.Get()
+        return all(lo[k] <= hi[k] and hi[k + 3] <= lo[k + 3] for k in range(3))
+
     def _build_raw_shells(shell_ids: list[int]) -> tuple[list[Any], Any | None, bool]:
         face_ids: list[int] = []
         for sid in shell_ids:
@@ -783,7 +793,7 @@ def build_occt_shape_from_model(
         reflect: bool,
     ) -> Any | None:
         del reflect
-        closed_shells: list[Any] = []
+        closed_shells: list[list[Any]] = []
         sheet_shapes: list[Any] = []
         saw_double = False
 
@@ -792,21 +802,29 @@ def build_occt_shape_from_model(
             if is_dbl:
                 saw_double = True
             if shells:
-                closed_shells.extend(shells)
+                closed_shells.append(shells)
             if sheet is not None:
                 sheet_shapes.append(sheet)
 
         built_lump_parts: list[Any] = []
         if not saw_double and entity_type == "3DSOLID" and closed_shells:
-            oriented: list[tuple[Any, float]] = []
-            for sh in closed_shells:
-                item = _orient_shell_outward(sh)
-                if item is not None and item[1] > 0.0:
-                    oriented.append(item)
-            if oriented:
-                oriented.sort(key=lambda pair: pair[1], reverse=True)
-                outer_sh, outer_vol = oriented[0]
-                inner_items = oriented[1:]
+            # Sewing returns one shell per connected piece. Bodies that touch only at a vertex or along an edge
+            # (one non-manifold ACIS shell) come back as several shells. Those are pieces of material side by side,
+            # not hollow spaces: only the further ACIS shells of the lump bound hollow spaces.
+            pieces_per_shell: list[list[tuple[Any, float]]] = []
+            for shells in closed_shells:
+                pieces = [item for item in map(_orient_shell_outward, shells) if item is not None and item[1] > 0.0]
+                if pieces:
+                    pieces_per_shell.append(sorted(pieces, key=lambda pair: pair[1], reverse=True))
+            pieces_per_shell.sort(key=lambda pieces: sum(vol for _, vol in pieces), reverse=True)
+            outer_pieces = pieces_per_shell[0] if pieces_per_shell else []
+            hollow_items = [item for pieces in pieces_per_shell[1:] for item in pieces]
+            inner_by_piece: list[list[tuple[Any, float]]] = [[] for _ in outer_pieces]
+            for item in hollow_items:
+                # a hollow space belongs to the smallest outer piece whose bounding box holds it
+                holders = [i for i, (sh, _) in enumerate(outer_pieces) if _box_holds(sh, item[0])]
+                inner_by_piece[max(holders) if holders else 0].append(item)
+            for (outer_sh, outer_vol), inner_items in zip(outer_pieces, inner_by_piece):
                 ms = BRepBuilderAPI_MakeSolid(outer_sh)
                 for inner_sh, _ in inner_items:
                     ms.Add(TopoDS.Shell_s(inner_sh.Reversed()))

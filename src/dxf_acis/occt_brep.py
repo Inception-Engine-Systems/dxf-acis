@@ -667,21 +667,34 @@ def build_occt_shape_from_model(
 
         result_shape = sewed
         if not is_double and entity_type == "3DSOLID":
+            # Sewing returns one shell per connected piece. Bodies that touch only at a vertex or along an edge
+            # (one non-manifold ACIS shell) come back as several shells: keep them all, not just the first.
+            solids: list[Any] = []
             exp_sh = TopExp_Explorer(sewed, TopAbs_SHELL)
-            if exp_sh.More():
+            while exp_sh.More():
                 sh = TopoDS.Shell_s(exp_sh.Current())
+                exp_sh.Next()
                 ms = BRepBuilderAPI_MakeSolid(sh)
-                if ms.IsDone():
-                    solid = ms.Solid()
-                    sfix = ShapeFix_Solid(solid)
-                    sfix.Perform()
-                    fixed_solid = sfix.Solid()
-                    # Ensure positive volume orientation
-                    props = GProp_GProps()
-                    BRepGProp.VolumeProperties_s(fixed_solid, props)
-                    if props.Mass() < 0.0:
-                        fixed_solid.Reverse()
-                    result_shape = fixed_solid
+                if not ms.IsDone():
+                    continue
+                sfix = ShapeFix_Solid(ms.Solid())
+                sfix.Perform()
+                fixed_solid = sfix.Solid()
+                # Ensure positive volume orientation
+                props = GProp_GProps()
+                BRepGProp.VolumeProperties_s(fixed_solid, props)
+                if props.Mass() < 0.0:
+                    fixed_solid.Reverse()
+                solids.append(fixed_solid)
+            if len(solids) == 1:
+                result_shape = solids[0]
+            elif len(solids) > 1:
+                compound = TopoDS_Compound()
+                builder = BRep_Builder()
+                builder.MakeCompound(compound)
+                for solid in solids:
+                    builder.Add(compound, solid)
+                result_shape = compound
 
         sfs = ShapeFix_Shape(result_shape)
         sfs.Perform()

@@ -79,3 +79,11 @@ def test_occt_matches_autocad(handle: str) -> None:
     volume, centroid, res = occt_volume_centroid(load_solids()[handle])
     assert res.is_solid and res.is_valid_brep
     assert_matches_autocad(handle, volume, centroid)
+
+
+@requires_ocp
+def test_occt_keeps_bodies_touching_at_a_vertex() -> None:
+    """Two unioned boxes that share one vertex sew into two shells; both must be kept (was: half the volume)."""
+    volume, centroid, res = occt_volume_centroid(load_solids()["277"])
+    assert res.is_solid and res.is_valid_brep
+    assert_matches_autocad("277", volume, centroid)

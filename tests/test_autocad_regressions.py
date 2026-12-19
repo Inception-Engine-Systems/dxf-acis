@@ -87,3 +87,16 @@ def test_occt_keeps_bodies_touching_at_a_vertex() -> None:
     volume, centroid, res = occt_volume_centroid(load_solids()["277"])
     assert res.is_solid and res.is_valid_brep
     assert_matches_autocad("277", volume, centroid)
+
+
+@requires_ocp
+@pytest.mark.parametrize("handle", ["25D", "2B3", "2B7"])
+def test_occt_sliced_sphere_keeps_the_material_side(handle: str) -> None:
+    """Spheres cut by a tilted plane: a cap through the centre and both pieces of an off-centre cut.
+
+    The trimmed sphere face used to be built on the other side of the cutting circle: the centred half came out
+    mirrored, and the off-centre cap and remainder swapped volumes (42.47 <-> 225.61).
+    """
+    volume, centroid, res = occt_volume_centroid(load_solids()[handle])
+    assert res.is_solid and res.is_valid_brep
+    assert_matches_autocad(handle, volume, centroid)

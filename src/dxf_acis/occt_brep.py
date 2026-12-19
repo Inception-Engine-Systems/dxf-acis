@@ -116,6 +116,7 @@ def build_occt_shape_from_model(
 ) -> OCCTSolidResult:
     """Reconstruct an exact analytic OpenCASCADE TopoDS_Solid/TopoDS_Shape from an AcisModel."""
     from OCP.BRep import BRep_Builder
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.BRepBuilderAPI import (
         BRepBuilderAPI_GTransform,
         BRepBuilderAPI_MakeEdge,
@@ -139,6 +140,7 @@ def build_occt_shape_from_model(
         Geom_SphericalSurface,
         Geom_ToroidalSurface,
     )
+    from OCP.GeomAbs import GeomAbs_Sphere
     from OCP.gp import gp_Circ, gp_Elips, gp_GTrsf, gp_Trsf
     from OCP.GProp import GProp_GProps
     from OCP.ShapeFix import ShapeFix_Face, ShapeFix_Shape, ShapeFix_Solid
@@ -506,6 +508,58 @@ def build_occt_shape_from_model(
         lo, hi = box_o.Get(), box_i.Get()
         return all(lo[k] <= hi[k] and hi[k + 3] <= lo[k + 3] for k in range(3))
 
+    def _sphere_cap_face(face_id: int, sphere_nums: list[float]) -> Any | None:
+        """Exact face for a sphere trimmed by a single circle, on the material side of that circle.
+
+        Such a face has two valid sides. Trimming a Geom_SphericalSurface with the circle lets OCCT pick either
+        one (it picked the wrong one for cuts off the sphere's +Z pole). Instead, the side is taken from the ACIS
+        senses (edge x coedge x face), and the face is built as a sphere segment from the circle's latitude to the
+        pole on that side, with the pole axis along the circle normal.
+        """
+        frec = model.records[face_id]
+        loop_ids = _walk_linked(_find_ref_by_type(model, frec, "loop"), "loop")
+        if len(loop_ids) != 1:
+            return None
+        co_ids = _walk_linked(_find_ref_by_type(model, model.records[loop_ids[0]], "coedge"), "coedge")
+        if len(co_ids) != 1:
+            return None
+        crec = model.records[co_ids[0]]
+        eid = _find_ref_by_type(model, crec, "edge")
+        if eid is None:
+            return None
+        erec = model.records[eid]
+        curve_id = next(
+            (
+                r
+                for r in _payload_refs(erec)
+                if r >= 0 and r in model.records and model.records[r].entity_type == "ellipse-curve"
+            ),
+            None,
+        )
+        if curve_id is None:
+            return None
+        cn = _payload_floats_and_vecs(model.records[curve_id])
+        if len(cn) < 10 or abs(abs(float(cn[9])) - 1.0) > 1e-6:
+            return None  # not a circle
+        sign = 1.0
+        for rec in (erec, crec, frec):
+            if not _sense_is_forward(rec, True):
+                sign = -sign
+        circle_center = (cn[0], cn[1], cn[2])
+        pole = _v_scale(_v_norm((cn[3], cn[4], cn[5])), sign)
+        sphere_center = (sphere_nums[0], sphere_nums[1], sphere_nums[2])
+        radius = abs(sphere_nums[3])
+        height = _v_dot(_v_sub(circle_center, sphere_center), pole) / radius
+        latitude = math.asin(max(-1.0, min(1.0, height)))
+        segment = BRepPrimAPI_MakeSphere(_gp_ax2(sphere_center, pole), radius, latitude, 0.5 * math.pi).Shape()
+        exp_f = TopExp_Explorer(segment, TopAbs_FACE)
+        while exp_f.More():
+            face = TopoDS.Face_s(exp_f.Current())
+            if BRepAdaptor_Surface(face).GetType() == GeomAbs_Sphere:
+                return face
+            exp_f.Next()
+        return None
+
     def _build_raw_shells(shell_ids: list[int]) -> tuple[list[Any], Any | None, bool]:
         face_ids: list[int] = []
         for sid in shell_ids:
@@ -655,6 +709,11 @@ def build_occt_shape_from_model(
                 ax3 = _gp_ax3(center, normal)
                 gsurf = Geom_ToroidalSurface(ax3, abs(nums[6]), abs(nums[7]))
             elif stype == "sphere-surface" and len(nums) >= 4:
+                cap = _sphere_cap_face(fid, nums)
+                if cap is not None:
+                    sewing.Add(cap)
+                    built_faces += 1
+                    continue
                 ax3 = _gp_ax3((nums[0], nums[1], nums[2]), (0.0, 0.0, 1.0))
                 gsurf = Geom_SphericalSurface(ax3, abs(nums[3]))
             elif stype == "spline-surface":

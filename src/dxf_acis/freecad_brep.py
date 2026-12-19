@@ -168,13 +168,16 @@ def build_freecad_shape_from_model(
     model: AcisModel,
     name: str = "ACIS_Solid",
     entity_type: str = "3DSOLID",
+    apply_header_units: bool = True,
 ) -> FreeCADShapeResult:
     """Reconstruct a smooth native FreeCAD Part.Shape/Part.Solid from an AcisModel."""
     import FreeCAD  # noqa: F401
     import Part
 
     warnings: list[str] = []
-    units_mm = float(model.header.units_scale_mm or 1.0)
+    # ACIS header unit -> mm. AutoCAD ignores this unit for DXF 3DSOLIDs (coordinates are drawing units),
+    # so callers that need DXF-consistent coordinates pass apply_header_units=False.
+    units_mm = float(model.header.units_scale_mm or 1.0) if apply_header_units else 1.0
     subtype_table = build_acis_subtype_table(model.records)
 
     def _matches_type(et: str, expected_type: str) -> bool:

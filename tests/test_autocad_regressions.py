@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from dxf_acis import load_acis_models
+from dxf_acis import load_acis_models, tessellate_acis_model
 
 REGRESSIONS_DIR = Path(__file__).resolve().parent / "fixtures" / "regressions"
 FIXTURE = REGRESSIONS_DIR / "autocad_regressions.dxf"
@@ -167,3 +167,46 @@ def test_occt_reports_skipped_faces() -> None:
     _, _, res = occt_volume_centroid(lm)
     assert not res.is_solid
     assert any("skipped" in w for w in res.warnings)
+
+
+# AutoCAD 2027 MASSPROP of tests/fixtures/aspose_conic_pyramid.dxf (ACIS header unit 25.4), by handle.
+ASPOSE_AUTOCAD_VOLUMES = {
+    "384": 4.77762875e07,
+    "38C": 5.83250404e07,
+    "3DA": 3.78992809e07,
+    "3E6": 2.32133096e07,
+    "3F2": 1.42122303e07,
+    "3FE": 7895683.52272103,
+    "40A": 3947841.76136052,
+    "416": 9376124.18323121,
+    "427": 6415242.86221082,
+}
+
+
+def test_mesh_header_units_can_be_ignored() -> None:
+    """apply_header_units=False keeps ACIS coordinates in drawing units, as AutoCAD does; the default is unchanged."""
+    lm = load_solids()["26E"]
+    scaled = tessellate_acis_model(lm.model, angular_segments=8)
+    raw = tessellate_acis_model(lm.model, angular_segments=8, apply_header_units=False)
+    assert raw.diagnostics.signed_volume_mm3 == pytest.approx(REFERENCE["26E"]["volume"], rel=1e-9)
+    assert scaled.diagnostics.signed_volume_mm3 == pytest.approx(REFERENCE["26E"]["volume"] * 25.4**3, rel=1e-9)
+
+
+@requires_ocp
+def test_occt_drawing_units_match_autocad_on_public_fixture() -> None:
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    from dxf_acis.occt_brep import dxf_to_occt_shapes
+
+    shapes = dxf_to_occt_shapes(
+        Path(__file__).resolve().parent / "fixtures" / "aspose_conic_pyramid.dxf",
+        include_blocks=False,
+        apply_header_units=False,
+    )
+    volumes = {}
+    for res in shapes:
+        props = GProp_GProps()
+        BRepGProp.VolumeProperties_s(res.shape, props)
+        volumes[res.name.rsplit("_", 1)[-1].upper()] = props.Mass()
+    assert volumes == pytest.approx(ASPOSE_AUTOCAD_VOLUMES, rel=1e-6)

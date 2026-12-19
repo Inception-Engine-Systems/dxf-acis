@@ -100,3 +100,15 @@ def test_occt_sliced_sphere_keeps_the_material_side(handle: str) -> None:
     volume, centroid, res = occt_volume_centroid(load_solids()[handle])
     assert res.is_solid and res.is_valid_brep
     assert_matches_autocad(handle, volume, centroid)
+
+
+@requires_ocp
+def test_occt_mitred_sweep_uses_exact_cylinders() -> None:
+    """A circle swept along a 3D polyline with sharp corners: each leg is a cylinder cut by tilted mitre planes.
+
+    The legs used to be ruled lofts between the two (non-parallel) rings, which is 0.005 % short of the true
+    cylinder and enough to break exact volume checks.
+    """
+    volume, centroid, res = occt_volume_centroid(load_solids()["269"])
+    assert res.is_solid and res.is_valid_brep
+    assert_matches_autocad("269", volume, centroid)

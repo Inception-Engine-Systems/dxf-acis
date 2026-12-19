@@ -525,6 +525,20 @@ def build_occt_shape_from_model(
                 sin_a = float(nums[10])
                 cos_a = float(nums[11])
                 r_maj = _v_len(major)
+                if len(wires) == 2 and abs(ratio - 1.0) <= 1e-5 and abs(sin_a) < 1e-8:
+                    # Circular cylinder between two rings: trim the exact cylinder with both rings. A ruled loft is
+                    # only exact when the rings are parallel; where a sweep mitres, a ring is a tilted ellipse and
+                    # the loft cuts the corner (the swept solid comes out too small).
+                    cyl_face = BRepBuilderAPI_MakeFace(
+                        Geom_CylindricalSurface(_gp_ax3(root, axis, major), r_maj), wires[0], True
+                    )
+                    if cyl_face.IsDone():
+                        cyl_face.Add(wires[1])
+                        cyl_fix = ShapeFix_Face(cyl_face.Face())
+                        cyl_fix.Perform()
+                        sewing.Add(cyl_fix.Face())
+                        built_faces += 1
+                        continue
                 if len(wires) == 2:
                     # Two-ring cylindrical/conical/elliptical frustum: build exact ruled OCCT surface between the 2 exact wires
                     from OCP.BRepOffsetAPI import BRepOffsetAPI_ThruSections

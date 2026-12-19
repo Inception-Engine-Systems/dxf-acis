@@ -113,6 +113,7 @@ def build_occt_shape_from_model(
     model: AcisModel,
     name: str = "ACIS_OCCT_Solid",
     entity_type: str = "3DSOLID",
+    apply_header_units: bool = True,
 ) -> OCCTSolidResult:
     """Reconstruct an exact analytic OpenCASCADE TopoDS_Solid/TopoDS_Shape from an AcisModel."""
     from OCP.BRep import BRep_Builder
@@ -151,7 +152,9 @@ def build_occt_shape_from_model(
     from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Iterator
 
     warnings: list[str] = []
-    units_mm = float(model.header.units_scale_mm or 1.0)
+    # ACIS header unit -> mm. AutoCAD ignores this unit for DXF 3DSOLIDs (coordinates are drawing units),
+    # so callers that need DXF-consistent coordinates pass apply_header_units=False.
+    units_mm = float(model.header.units_scale_mm or 1.0) if apply_header_units else 1.0
     subtype_table = build_acis_subtype_table(model.records)
 
     def _matches_type(et: str, expected_type: str) -> bool:
@@ -1216,6 +1219,7 @@ def dxf_to_occt_shapes(
     path: str | Path,
     include_blocks: bool = True,
     resolve_inserts: bool = True,
+    apply_header_units: bool = True,
 ) -> list[OCCTSolidResult]:
     """Load a DXF, SAT, or SAB file and reconstruct exact OpenCASCADE B-Rep shapes."""
     from OCP.BRepCheck import BRepCheck_Analyzer
@@ -1235,6 +1239,7 @@ def dxf_to_occt_shapes(
                 lm.model,
                 name=lm.name,
                 entity_type=lm.entity_type,
+                apply_header_units=apply_header_units,
             )
         base_res = cached_by_model[mkey]
         if lm.insert_placement is not None and base_res.shape is not None:

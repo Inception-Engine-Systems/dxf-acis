@@ -1438,12 +1438,15 @@ def tessellate_acis_model(
     entity_type: str = "3DSOLID",
     section: str = "ENTITIES",
     handle: str = "",
+    apply_header_units: bool = True,
 ) -> MeshResult:
     """Tessellate all analytic B-Rep shells in an AcisModel into a triangle mesh."""
     all_vertices: list[Vec3] = []
     all_faces: list[tuple[int, int, int]] = []
     warnings: list[str] = []
-    units_mm = float(model.header.units_scale_mm or 1.0)
+    # ACIS header unit -> mm. AutoCAD ignores this unit for DXF 3DSOLIDs (coordinates are drawing units),
+    # so callers that need DXF-consistent coordinates pass apply_header_units=False.
+    units_mm = float(model.header.units_scale_mm or 1.0) if apply_header_units else 1.0
     saw_double_sided = False
     saw_single_sided = False
     subtype_table = build_acis_subtype_table(model.records)
@@ -2878,6 +2881,7 @@ def dxf_to_acis_meshes(
     include_blocks: bool = True,
     resolve_block_inserts: bool = False,
     resolve_inserts: bool | None = None,
+    apply_header_units: bool = True,
 ) -> list[MeshResult]:
     """Extract all ACIS 3DSOLID/REGION/BODY/SURFACE entities from a DXF/SAT/SAB and tessellate each."""
     eff_resolve = resolve_block_inserts if resolve_inserts is None else resolve_inserts
@@ -2895,6 +2899,7 @@ def dxf_to_acis_meshes(
                 entity_type=lm.entity_type,
                 section=lm.section if lm.insert_placement is None else "BLOCKS",
                 handle=lm.handle,
+                apply_header_units=apply_header_units,
             )
         base_mesh = cached_by_model[mkey]
         if lm.insert_placement is not None:

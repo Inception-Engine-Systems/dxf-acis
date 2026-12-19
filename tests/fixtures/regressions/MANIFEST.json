@@ -1,0 +1,109 @@
+{
+  "fixtures": [
+    {
+      "filename": "autocad_regressions.dxf",
+      "source": "Authored for dxf-acis with AutoCAD 2027 from the stock acad.dwt template using build_autocad_regressions.lsp; $LASTSAVEDBY replaced with 'dxf-acis'. Contains only the geometry built by that script.",
+      "license": "CC0-1.0",
+      "file_size_bytes": 365188,
+      "sha256": "2c21262dca87675f3a922f3d1913ba3d869e9c002401929fea880e7720ddb48c",
+      "dxf_version": "AC1032 (2018)",
+      "acis_payload_format": "SAB (ASM 232)",
+      "acis_header_units_mm": 25.4,
+      "reference": {
+        "tool": "AutoCAD 2027 MASSPROP, World UCS, LUPREC 8 (drawing units; AutoCAD ignores the ACIS header unit)",
+        "solids": [
+          {
+            "handle": "25D",
+            "layer": "SLICED_SPHERE",
+            "volume": 134.04128655,
+            "centroid": [
+              -0.36380344,
+              0.0,
+              1.45521375
+            ]
+          },
+          {
+            "handle": "269",
+            "layer": "MITRED_SWEEP",
+            "volume": 64.22982974,
+            "centroid": [
+              28.76585706,
+              1.99387225,
+              2.50087351
+            ]
+          },
+          {
+            "handle": "26E",
+            "layer": "EDGE_TOUCH_UNION",
+            "volume": 2000.0,
+            "centroid": [
+              60.0,
+              10.0,
+              5.0
+            ]
+          },
+          {
+            "handle": "277",
+            "layer": "VERTEX_TOUCH_UNION",
+            "volume": 2000.0,
+            "centroid": [
+              90.0,
+              10.0,
+              10.0
+            ]
+          },
+          {
+            "handle": "281",
+            "layer": "MESH_SPHERE_SOLID",
+            "volume": 238.85125168,
+            "centroid": [
+              0.0,
+              30.0,
+              0.0
+            ]
+          },
+          {
+            "handle": "2AB",
+            "layer": "SCULPT_GAP",
+            "volume": 1000.001,
+            "centroid": [
+              25.0,
+              35.0,
+              5.000005
+            ]
+          },
+          {
+            "handle": "2AE",
+            "layer": "ARC_EXTRUSION",
+            "volume": 631.88486466,
+            "centroid": [
+              56.11892169,
+              35.0,
+              3.0
+            ]
+          },
+          {
+            "handle": "2B3",
+            "layer": "SPHERE_OFFCENTRE_CUT",
+            "volume": 42.47163126,
+            "centroid": [
+              -0.33368723,
+              -30.0,
+              2.66949838
+            ]
+          },
+          {
+            "handle": "2B7",
+            "layer": "SPHERE_OFFCENTRE_CUT",
+            "volume": 225.61094184,
+            "centroid": [
+              0.06281718,
+              -30.0,
+              -0.50253746
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -157,3 +157,13 @@ def test_occt_closes_loops_with_acis_tolerant_edges() -> None:
     assert volume == pytest.approx(REFERENCE["2AE"]["volume"], rel=1e-4)
     assert centroid == pytest.approx(tuple(REFERENCE["2AE"]["centroid"]), abs=1e-3)
     assert any("joined within ACIS tolerance" in w for w in res.warnings)
+
+
+@requires_ocp
+def test_occt_reports_skipped_faces() -> None:
+    """A face that cannot be rebuilt must leave a warning instead of silently opening the shell."""
+    lm = load_solids()["2AE"]
+    _make_arcs_tolerant(lm, gap=3e-4, tol=0.0)  # tolerance too small to close the gaps
+    _, _, res = occt_volume_centroid(lm)
+    assert not res.is_solid
+    assert any("skipped" in w for w in res.warnings)

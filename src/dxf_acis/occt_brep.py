@@ -821,6 +821,8 @@ def build_occt_shape_from_model(
                 continue
 
             if gsurf is None or not wires:
+                reason = "no boundary wire" if gsurf is not None else "no surface geometry"
+                warnings.append(f"OCCT: face ${fid} ({stype}) skipped: {reason}; the shell will be open.")
                 continue
 
             if len(wires) == 1:

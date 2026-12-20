@@ -144,9 +144,9 @@ def build_occt_shape_from_model(
     from OCP.ShapeFix import ShapeFix_Face, ShapeFix_Shape, ShapeFix_Solid
     from OCP.TColgp import TColgp_Array1OfPnt, TColgp_Array2OfPnt
     from OCP.TColStd import TColStd_Array1OfInteger, TColStd_Array1OfReal, TColStd_Array2OfReal
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID
+    from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_COMPSOLID, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID
     from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS, TopoDS_Compound
+    from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Iterator
 
     warnings: list[str] = []
     units_mm = float(model.header.units_scale_mm or 1.0)
@@ -405,13 +405,103 @@ def build_occt_shape_from_model(
                     wires.append(wb.Wire())
         return wires, apex_pts
 
-    def _build_shell_shape(shell_ids: list[int], mat: Any, trans: Any, scale: float, reflect: bool) -> Any | None:
+    def _collect_shell_faces(shell_id: int) -> list[int]:
+        srec = model.records[shell_id]
+        face_ids: list[int] = []
+        seen_faces: set[int] = set()
+
+        def _add_face_chain(head: int | None) -> None:
+            for fid in _walk_linked(head, "face"):
+                if fid not in seen_faces:
+                    seen_faces.add(fid)
+                    face_ids.append(fid)
+
+        _add_face_chain(_find_ref_by_type(model, srec, "face"))
+
+        seen_sub: set[int] = set()
+        sub_stack: list[int] = []
+        sub_head = _find_ref_by_type(model, srec, "subshell")
+        if sub_head is not None:
+            sub_stack.append(sub_head)
+        while sub_stack:
+            sub_id = sub_stack.pop()
+            if sub_id < 0 or sub_id in seen_sub or sub_id not in model.records:
+                continue
+            seen_sub.add(sub_id)
+            sub_rec = model.records[sub_id]
+            if sub_rec.entity_type != "subshell":
+                continue
+            _add_face_chain(_find_ref_by_type(model, sub_rec, "face"))
+            for r in _payload_refs(sub_rec):
+                if r >= 0 and r not in seen_sub and r in model.records and model.records[r].entity_type == "subshell":
+                    sub_stack.append(r)
+
+        return face_ids
+
+    def _signed_volume(shape: Any) -> float:
+        props = GProp_GProps()
+        BRepGProp.VolumeProperties_s(shape, props)
+        return float(props.Mass())
+
+    def _ensure_positive_solid_orientation(shape: Any) -> Any:
+        stype = shape.ShapeType()
+        if stype == TopAbs_SOLID:
+            if _signed_volume(shape) < 0.0:
+                return TopoDS.Solid_s(shape.Reversed())
+            return shape
+        if stype in (TopAbs_COMPOUND, TopAbs_COMPSOLID):
+            subs: list[Any] = []
+            changed = False
+            it = TopoDS_Iterator(shape)
+            while it.More():
+                sub = it.Value()
+                fixed_sub = _ensure_positive_solid_orientation(sub)
+                if fixed_sub is not sub:
+                    changed = True
+                subs.append(fixed_sub)
+                it.Next()
+            if changed:
+                rebuilt = TopoDS_Compound()
+                bb_sub = BRep_Builder()
+                bb_sub.MakeCompound(rebuilt)
+                for s_item in subs:
+                    bb_sub.Add(rebuilt, s_item)
+                return rebuilt
+        return shape
+
+    def _orient_shell_outward(shell: Any) -> tuple[Any, float] | None:
+        ms = BRepBuilderAPI_MakeSolid(shell)
+        if not ms.IsDone():
+            return None
+        solid = ms.Solid()
+        sfix = ShapeFix_Solid(solid)
+        sfix.Perform()
+        fixed_solid = sfix.Solid()
+        vol = _signed_volume(fixed_solid)
+        if vol < 0.0:
+            fixed_solid = TopoDS.Solid_s(fixed_solid.Reversed())
+            vol = -vol
+        exp_sh = TopExp_Explorer(fixed_solid, TopAbs_SHELL)
+        if not exp_sh.More():
+            return None
+        outward_sh = TopoDS.Shell_s(exp_sh.Current())
+        # Verify the extracted shell itself produces a positive-volume solid (guards orientation composition nuances)
+        ms_chk = BRepBuilderAPI_MakeSolid(outward_sh)
+        if ms_chk.IsDone():
+            chk_vol = _signed_volume(ms_chk.Solid())
+            if chk_vol < 0.0:
+                outward_sh = TopoDS.Shell_s(outward_sh.Reversed())
+                vol = -chk_vol
+            else:
+                vol = chk_vol
+        return outward_sh, vol
+
+    def _build_raw_shells(shell_ids: list[int]) -> tuple[list[Any], Any | None, bool]:
         face_ids: list[int] = []
         for sid in shell_ids:
-            srec = model.records[sid]
-            face_ids.extend(_walk_linked(_find_ref_by_type(model, srec, "face"), "face"))
+            face_ids.extend(_collect_shell_faces(sid))
         if not face_ids:
-            return None
+            return [], None, False
 
         # Fast-path exact primitives when a single closed analytical face has 0 boundary loops
         if len(face_ids) == 1:
@@ -429,12 +519,12 @@ def build_occt_shape_from_model(
                 s_rec = model.records[surf_id]
                 nums = _payload_floats_and_vecs(s_rec)
                 if s_rec.entity_type == "sphere-surface" and len(nums) >= 4:
-                    shp = BRepPrimAPI_MakeSphere(_gp_pnt((nums[0], nums[1], nums[2])), abs(nums[3])).Solid()
-                    return _apply_occt_transform(shp, mat, trans, scale, units_mm)
+                    sh = BRepPrimAPI_MakeSphere(_gp_pnt((nums[0], nums[1], nums[2])), abs(nums[3])).Shell()
+                    return [sh], None, False
                 if s_rec.entity_type == "torus-surface" and len(nums) >= 8:
                     ax2 = _gp_ax2((nums[0], nums[1], nums[2]), (nums[3], nums[4], nums[5]))
-                    shp = BRepPrimAPI_MakeTorus(ax2, abs(nums[6]), abs(nums[7])).Solid()
-                    return _apply_occt_transform(shp, mat, trans, scale, units_mm)
+                    sh = BRepPrimAPI_MakeTorus(ax2, abs(nums[6]), abs(nums[7])).Shell()
+                    return [sh], None, False
 
         sewing = BRepBuilderAPI_Sewing(5e-2 if len(shell_ids) > 1 else 1e-3)
         built_faces = 0
@@ -660,33 +750,119 @@ def build_occt_shape_from_model(
             built_faces += 1
 
         if built_faces == 0:
-            return None
+            return [], None, is_double
 
         sewing.Perform()
         sewed = sewing.SewedShape()
+        if is_double or entity_type != "3DSOLID":
+            return [], sewed, is_double
 
-        result_shape = sewed
-        if not is_double and entity_type == "3DSOLID":
-            exp_sh = TopExp_Explorer(sewed, TopAbs_SHELL)
-            if exp_sh.More():
-                sh = TopoDS.Shell_s(exp_sh.Current())
-                ms = BRepBuilderAPI_MakeSolid(sh)
-                if ms.IsDone():
-                    solid = ms.Solid()
-                    sfix = ShapeFix_Solid(solid)
-                    sfix.Perform()
-                    fixed_solid = sfix.Solid()
-                    # Ensure positive volume orientation
-                    props = GProp_GProps()
-                    BRepGProp.VolumeProperties_s(fixed_solid, props)
-                    if props.Mass() < 0.0:
-                        fixed_solid.Reverse()
-                    result_shape = fixed_solid
+        shells: list[Any] = []
+        exp_sh = TopExp_Explorer(sewed, TopAbs_SHELL)
+        while exp_sh.More():
+            shells.append(TopoDS.Shell_s(exp_sh.Current()))
+            exp_sh.Next()
+        if not shells:
+            return [], sewed, is_double
+        return shells, None, is_double
 
-        sfs = ShapeFix_Shape(result_shape)
+    def _finalize_shape(shape: Any, mat: Any, trans: Any, scale: float, disable_fix_solid: bool) -> Any:
+        sfs = ShapeFix_Shape(shape)
+        if disable_fix_solid and shape.ShapeType() == TopAbs_SOLID:
+            sfs.FixSolidMode = 0
         sfs.Perform()
-        result_shape = sfs.Shape()
-        return _apply_occt_transform(result_shape, mat, trans, scale, units_mm)
+        fixed = _ensure_positive_solid_orientation(sfs.Shape())
+        transformed = _apply_occt_transform(fixed, mat, trans, scale, units_mm)
+        return _ensure_positive_solid_orientation(transformed)
+
+    def _assemble_lump_shape(
+        shell_groups: list[list[int]],
+        mat: Any,
+        trans: Any,
+        scale: float,
+        reflect: bool,
+    ) -> Any | None:
+        del reflect
+        closed_shells: list[Any] = []
+        sheet_shapes: list[Any] = []
+        saw_double = False
+
+        for grp in shell_groups:
+            shells, sheet, is_dbl = _build_raw_shells(grp)
+            if is_dbl:
+                saw_double = True
+            if shells:
+                closed_shells.extend(shells)
+            if sheet is not None:
+                sheet_shapes.append(sheet)
+
+        built_lump_parts: list[Any] = []
+        if not saw_double and entity_type == "3DSOLID" and closed_shells:
+            oriented: list[tuple[Any, float]] = []
+            for sh in closed_shells:
+                item = _orient_shell_outward(sh)
+                if item is not None and item[1] > 0.0:
+                    oriented.append(item)
+            if oriented:
+                oriented.sort(key=lambda pair: pair[1], reverse=True)
+                outer_sh, outer_vol = oriented[0]
+                inner_items = oriented[1:]
+                ms = BRepBuilderAPI_MakeSolid(outer_sh)
+                for inner_sh, _ in inner_items:
+                    ms.Add(TopoDS.Shell_s(inner_sh.Reversed()))
+                if ms.IsDone():
+                    raw_solid = ms.Solid()
+                    if not inner_items:
+                        sfix = ShapeFix_Solid(raw_solid)
+                        sfix.Perform()
+                        cand = sfix.Solid()
+                        if _signed_volume(cand) < 0.0:
+                            cand = TopoDS.Solid_s(cand.Reversed())
+                        result_shape = cand
+                    else:
+                        expected_vol = outer_vol - sum(iv for _, iv in inner_items)
+                        sfix = ShapeFix_Solid(raw_solid)
+                        sfix.FixShellOrientationMode = 0
+                        sfix.Perform()
+                        cand = sfix.Solid()
+                        if _signed_volume(cand) < 0.0:
+                            cand = TopoDS.Solid_s(cand.Reversed())
+                        tol_v = max(1e-2, 1e-3 * outer_vol)
+                        cand_ok = (
+                            bool(BRepCheck_Analyzer(cand).IsValid())
+                            and abs(_signed_volume(cand) - expected_vol) <= tol_v
+                        )
+                        if cand_ok:
+                            result_shape = cand
+                        elif (
+                            bool(BRepCheck_Analyzer(raw_solid).IsValid())
+                            and abs(_signed_volume(raw_solid) - expected_vol) <= tol_v
+                        ):
+                            result_shape = raw_solid
+                        else:
+                            result_shape = cand
+                    built_lump_parts.append(
+                        _finalize_shape(
+                            result_shape,
+                            mat,
+                            trans,
+                            scale,
+                            disable_fix_solid=bool(inner_items or BRepCheck_Analyzer(result_shape).IsValid()),
+                        )
+                    )
+        for sheet in sheet_shapes:
+            built_lump_parts.append(_finalize_shape(sheet, mat, trans, scale, disable_fix_solid=False))
+
+        if not built_lump_parts:
+            return None
+        if len(built_lump_parts) == 1:
+            return built_lump_parts[0]
+        comp_l = TopoDS_Compound()
+        bb_l = BRep_Builder()
+        bb_l.MakeCompound(comp_l)
+        for part in built_lump_parts:
+            bb_l.Add(comp_l, part)
+        return comp_l
 
     def _apply_occt_transform(shp: Any, mat: Any, trans: Any, scale: float, umm: float) -> Any:
         r0, r1, r2 = mat
@@ -752,21 +928,27 @@ def build_occt_shape_from_model(
         tref = _find_ref_by_type(model, brec, "transform")
         mat, trans, scale, reflect = _extract_transform(model, tref)
         lump_head = _find_ref_by_type(model, brec, "lump")
-        body_shells: list[int] = []
+        body_lumps: list[list[int]] = []
         for lid in _walk_linked(lump_head, "lump"):
             shell_head = _find_ref_by_type(model, model.records[lid], "shell")
-            body_shells.extend(_walk_linked(shell_head, "shell"))
-        # If every lump holds a single face (e.g., Vectorworks multi-lump B-Rep), sew all faces of the body together
-        all_single_face = len(body_shells) > 1 and all(
-            len(_walk_linked(_find_ref_by_type(model, model.records[sid], "face"), "face")) == 1 for sid in body_shells
+            lump_shells = _walk_linked(shell_head, "shell")
+            if lump_shells:
+                body_lumps.append(lump_shells)
+        all_shells = [sid for ls in body_lumps for sid in ls]
+        # If every lump holds a single wired face (e.g., Vectorworks multi-lump B-Rep), sew all faces together.
+        # Loop-less closed sphere/torus shells (e.g., SPHERE_SHELL) must stay separate shells per lump.
+        all_single_wired_face = (
+            len(all_shells) > 1
+            and all(len(_collect_shell_faces(sid)) == 1 for sid in all_shells)
+            and all(bool(_build_wires(_collect_shell_faces(sid)[0])[0]) for sid in all_shells)
         )
-        if all_single_face:
-            sh = _build_shell_shape(body_shells, mat, trans, scale, reflect)
+        if all_single_wired_face:
+            sh = _assemble_lump_shape([all_shells], mat, trans, scale, reflect)
             if sh is not None:
                 built_shapes.append(sh)
         else:
-            for sid in body_shells:
-                sh = _build_shell_shape([sid], mat, trans, scale, reflect)
+            for lump_shells in body_lumps:
+                sh = _assemble_lump_shape([[sid] for sid in lump_shells], mat, trans, scale, reflect)
                 if sh is not None:
                     built_shapes.append(sh)
 
@@ -784,14 +966,14 @@ def build_occt_shape_from_model(
         )
 
     if len(built_shapes) == 1:
-        final_shape = built_shapes[0]
+        final_shape = _ensure_positive_solid_orientation(built_shapes[0])
     else:
         comp = TopoDS_Compound()
         bb = BRep_Builder()
         bb.MakeCompound(comp)
         for s in built_shapes:
             bb.Add(comp, s)
-        final_shape = comp
+        final_shape = _ensure_positive_solid_orientation(comp)
 
     exp_f = TopExp_Explorer(final_shape, TopAbs_FACE)
     f_cnt = 0

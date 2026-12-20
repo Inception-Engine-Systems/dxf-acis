@@ -187,6 +187,15 @@ class ExtractedDxfAcisEntity:
     sab_bytes: bytes = b""
 
 
+def _split_dxf_lines(text: str) -> list[str]:
+    """Split DXF text into lines at CR/LF only.
+
+    str.splitlines() also breaks at U+0085, U+2028, U+2029, VT, FF and the C0 separators. Any of those inside a text
+    value would shift every group pair after it by one line.
+    """
+    return text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+
+
 def extract_dxf_3dsolids(
     dxf_source: str | Path | bytes,
     include_blocks: bool = True,
@@ -262,7 +271,7 @@ def extract_dxf_3dsolids(
                 )
             ]
 
-    raw_lines = text.splitlines()
+    raw_lines = _split_dxf_lines(text)
     pairs: list[tuple[int, str]] = []
     for i in range(0, len(raw_lines) - 1, 2):
         try:
@@ -2672,7 +2681,7 @@ def extract_dxf_inserts(dxf_source: str | Path) -> list[DxfInsertPlacement]:
         p = Path(dxf_source)
         text = p.read_text(encoding="utf-8", errors="ignore") if ("\n" not in dxf_source and p.exists()) else dxf_source
 
-    raw_lines = text.splitlines()
+    raw_lines = _split_dxf_lines(text)
     pairs: list[tuple[int, str]] = []
     for i in range(0, len(raw_lines) - 1, 2):
         try:

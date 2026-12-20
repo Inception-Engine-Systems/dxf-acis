@@ -22,6 +22,7 @@ from dxf_acis import (
     export_obj,
     export_stl,
     extract_dxf_3dsolids,
+    extract_dxf_inserts,
     load_acis_models,
     merge_meshes,
     parse_acis_sat,
@@ -862,3 +863,25 @@ def test_cli_inspect_convert_and_verify(tmp_path: Path) -> None:
 
     p_missing = _run_cli(["inspect", str(tmp_path / "missing.dxf")])
     assert p_missing.returncode == 2
+    p_missing = _run_cli(["inspect", str(tmp_path / "missing.dxf")])
+    assert p_missing.returncode == 2
+
+
+def test_dxf_text_with_unicode_line_separators_keeps_group_pairs(tmp_path: Path) -> None:
+    """A text value may hold U+0085, U+2028 or a form feed; only CR/LF end a DXF line.
+
+    str.splitlines() also breaks at those characters, which shifts every group pair after the text by one line:
+    all 3DSOLIDs that follow it were dropped without a message.
+    """
+    src = (FIXTURES_DIR / "ezdxf_3dsolids.dxf").read_text(encoding="utf-8")
+    expected = [(e.handle, len(e.sat_text)) for e in extract_dxf_3dsolids(src)]
+    assert len(expected) == 5
+    marker = "ENTITIES\n"
+    assert src.count(marker) == 1
+    for sep in ("\u0085", "\u2028", "\u2029", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e"):
+        note = f"  0\nTEXT\n  5\nFFF0\n  8\n0\n 10\n0.0\n 20\n0.0\n 40\n1.0\n  1\nline one{sep}line two\n"
+        dxf_p = tmp_path / "separator.dxf"
+        dxf_p.write_text(src.replace(marker, marker + note), encoding="utf-8", newline="")
+        got = [(e.handle, len(e.sat_text)) for e in extract_dxf_3dsolids(dxf_p)]
+        assert got == expected, f"U+{ord(sep):04X}"
+        assert len(extract_dxf_inserts(dxf_p)) == len(extract_dxf_inserts(src))

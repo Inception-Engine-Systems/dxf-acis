@@ -1,0 +1,99 @@
+{
+  "fixtures": [
+    {
+      "filename": "autocad_hollow_solids.dxf",
+      "source": "Authored for dxf-acis with AutoCAD 2027 from the stock acad.dwt template using build_autocad_hollow_solids.lsp; $LASTSAVEDBY replaced with 'dxf-acis'. Contains only the geometry built by that script.",
+      "license": "CC0-1.0",
+      "file_size_bytes": 343396,
+      "sha256": "1c683ad3a77a98827e33c1964ab7d4741501438a90179ce54abdbdb30a130a30",
+      "dxf_version": "AC1032 (2018)",
+      "acis_payload_format": "SAB (ASM 232)",
+      "acis_header_units_mm": 25.4,
+      "reference": {
+        "tool": "AutoCAD 2027 MASSPROP, World UCS, LUPREC 8 (drawing units; AutoCAD ignores the ACIS header unit)",
+        "solids": [
+          {
+            "handle": "25D",
+            "layer": "VOID_SPHERE",
+            "volume": 7476.4012244,
+            "centroid": [
+              10.14006706,
+              10.07003353,
+              9.92996647
+            ]
+          },
+          {
+            "handle": "266",
+            "layer": "VOID_BOX",
+            "volume": 7440.0,
+            "centroid": [
+              50.15053763,
+              10.11290323,
+              9.92473118
+            ]
+          },
+          {
+            "handle": "26F",
+            "layer": "TWO_VOIDS",
+            "volume": 7280.0,
+            "centroid": [
+              89.83681319,
+              9.87142857,
+              9.90604396
+            ]
+          },
+          {
+            "handle": "27C",
+            "layer": "VOID_WITH_ISLAND",
+            "volume": 5336.0,
+            "centroid": [
+              130.0,
+              10.0,
+              10.00749625
+            ]
+          },
+          {
+            "handle": "289",
+            "layer": "VOIDS_EDGE_TOUCH",
+            "volume": 7314.0,
+            "centroid": [
+              130.0,
+              50.0,
+              10.32827454
+            ]
+          },
+          {
+            "handle": "296",
+            "layer": "VOID_TORUS",
+            "volume": 16578.77696624,
+            "centroid": [
+              15.0,
+              115.0,
+              10.0
+            ]
+          },
+          {
+            "handle": "29F",
+            "layer": "VOID_CYL_CONE",
+            "volume": 7606.25372075,
+            "centroid": [
+              50.03083939,
+              110.03083939,
+              10.11454632
+            ]
+          },
+          {
+            "handle": "2AC",
+            "layer": "SPHERE_SHELL",
+            "volume": 2148.84937506,
+            "centroid": [
+              90.0,
+              110.0,
+              10.0
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

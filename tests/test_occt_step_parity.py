@@ -128,8 +128,8 @@ def main() -> None:
             assert not reloaded.IsNull(), f"Reloaded STEP shape is null for {cli_step.name}"
 
     non_region = [r for r in rows if r["entity_type"] != "REGION"]
-    assert len(non_region) == 48, f"Expected 48 non-REGION shapes, got {len(non_region)}"
-    assert len(rows) == 49, f"Expected 49 total shapes including REGION, got {len(rows)}"
+    assert len(non_region) == 62, f"Expected 62 non-REGION shapes, got {len(non_region)}"
+    assert len(rows) == 63, f"Expected 63 total shapes including REGION, got {len(rows)}"
     assert all(r["is_valid_brep"] for r in rows)
 
     # Quantitative volume parity checks
@@ -143,8 +143,15 @@ def main() -> None:
     assert s99.is_solid and abs(s99.exact_volume_mm3 - 875.0) < 1e-3
     assert sa6.is_solid and abs(sa6.exact_volume_mm3 - 901.304) < 0.5
 
+    # One shape per ACIS body (as AutoCAD's ACISIN): the wall and its six door and window parts.
+    wall_parts = [sh for (f, _n), sh in by_file_and_name.items() if f == "rosetta_wall_door_window.sat"]
+    assert len(wall_parts) == 7 and all(sh.is_solid for sh in wall_parts)
+    assert abs(sum(sh.exact_volume_mm3 for sh in wall_parts) - 2020913370.80) < 5.0
     wall = by_file_and_name[("rosetta_wall_door_window.sat", "rosetta_wall_door_window")]
-    assert wall.is_solid and abs(wall.exact_volume_mm3 - 2020913370.80) < 5.0
+    assert abs(wall.exact_volume_mm3 - 1807338130.80) < 5.0
+
+    extrude = by_file_and_name[("rosetta_nurbs.from_conversion.extrude.sat", "rosetta_nurbs.from_conversion.extrude")]
+    assert extrude.is_solid and abs(extrude.exact_volume_mm3 - 6056.078125) < 1e-3
 
     nurbs_123 = by_file_and_name[("jscad_acad2017_3Dlines.dxf", "EXTRUDEDSURFACE_123")]
     assert nurbs_123.is_valid_brep and nurbs_123.face_count >= 1
@@ -241,9 +248,9 @@ def test_occt_brep_and_step_parity_all_23_fixtures(tmp_path: Path) -> None:
         pytest.skip(f"Neither local OCP nor running Docker container '{CONTAINER_NAME}' is available.")
 
     assert summary["fixtures_checked"] == 23
-    assert summary["non_region_shapes"] == 48
-    assert summary["total_shapes"] == 49
-    assert summary["valid_shapes"] == 49
+    assert summary["non_region_shapes"] == 62
+    assert summary["total_shapes"] == 63
+    assert summary["valid_shapes"] == 63
 
 
 if __name__ == "__main__":

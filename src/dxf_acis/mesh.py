@@ -22,7 +22,7 @@ import json
 import math
 import re
 import struct
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -4113,8 +4113,59 @@ class LoadedAcisModel:
     insert_placement: DxfInsertPlacement | None = None
 
 
-def _infer_standalone_entity_type(model: AcisModel) -> str:
+def _body_ids(model: AcisModel) -> list[int]:
+    return [idx for idx, r in sorted(model.records.items()) if r.entity_type == "body"]
+
+
+def _body_of_face(model: AcisModel, face: AcisRecord) -> int | None:
+    """The body a face belongs to (face -> shell -> lump -> body), or None when the chain is broken."""
+    rec: AcisRecord | None = face
+    for prefix in ("shell", "lump", "body"):
+        ref = _find_ref_by_type(model, rec, prefix) if rec is not None else None
+        if ref is None:
+            return None
+        rec = model.records[ref]
+        if prefix == "body":
+            return ref
+    return None
+
+
+def _split_standalone_bodies(model: AcisModel) -> list[tuple[AcisModel, list[AcisRecord]]]:
+    """One model per ACIS body, as AutoCAD's ACISIN makes one entity per body.
+
+    A standalone .sat/.sab file can hold several bodies: the parts of an assembly, or a solid plus loose sheet
+    faces. Building them as one model merges them into one entity, and sheet faces that repeat the solid's faces
+    add the solid's volume a second time. Each returned model keeps all records (so subtype references stay
+    valid); the lumps of the other bodies are unlinked from their body records. With a single body the model is
+    returned unchanged. The second item of each pair is the list of the body's faces.
+    """
+    bodies = _body_ids(model)
     faces = [r for r in model.records.values() if r.entity_type == "face"]
+    if len(bodies) <= 1:
+        return [(model, faces)]
+    owner = {id(f): _body_of_face(model, f) for f in faces}
+    out: list[tuple[AcisModel, list[AcisRecord]]] = []
+    for keep in bodies:
+        records = dict(model.records)
+        for other in bodies:
+            if other == keep:
+                continue
+            rec = model.records[other]
+            tokens = [
+                ("ref", -1)
+                if _is_ref(tk) and tk[1] in model.records and model.records[tk[1]].entity_type == "lump"
+                else tk
+                for tk in rec.tokens
+            ]
+            records[other] = replace(rec, tokens=tokens)
+        sub = AcisModel(header=model.header, records=records, source_format=model.source_format)
+        out.append((sub, [f for f in faces if owner[id(f)] == keep]))
+    return out
+
+
+def _infer_standalone_entity_type(model: AcisModel, faces: list[AcisRecord] | None = None) -> str:
+    if faces is None:
+        faces = [r for r in model.records.values() if r.entity_type == "face"]
     if not faces:
         return "3DSOLID"
     double_count = sum(1 for f in faces if _face_is_double_sided(f))
@@ -4159,28 +4210,31 @@ def load_acis_models(
     for idx, ent in enumerate(extracted, 1):
         model = parse_acis_sab(ent.sab_bytes) if ent.format_kind == "sab" else parse_acis_sat(ent.sat_text)
         if is_standalone:
-            name = base_stem
-            entity_type = _infer_standalone_entity_type(model)
+            parts = _split_standalone_bodies(model)
+            named = [
+                (base_stem if k == 0 else f"{base_stem}_body{k + 1}", sub, _infer_standalone_entity_type(sub, faces))
+                for k, (sub, faces) in enumerate(parts)
+            ]
         else:
             sec_tag = f"_{ent.section}" if ent.section != "ENTITIES" else ""
-            name = f"{ent.entity_type}{sec_tag}_{ent.handle or idx}"
-            entity_type = ent.entity_type
+            named = [(f"{ent.entity_type}{sec_tag}_{ent.handle or idx}", model, ent.entity_type)]
 
-        lm = LoadedAcisModel(
-            name=name,
-            entity_type=entity_type,
-            source_format=model.source_format,
-            model=model,
-            section=ent.section,
-            handle=ent.handle,
-            block_name=ent.block_name,
-        )
-        if ent.section == "BLOCKS":
-            block_models.setdefault(ent.block_name, []).append(lm)
-            if include_blocks:
+        for name, sub_model, entity_type in named:
+            lm = LoadedAcisModel(
+                name=name,
+                entity_type=entity_type,
+                source_format=sub_model.source_format,
+                model=sub_model,
+                section=ent.section,
+                handle=ent.handle,
+                block_name=ent.block_name,
+            )
+            if ent.section == "BLOCKS":
+                block_models.setdefault(ent.block_name, []).append(lm)
+                if include_blocks:
+                    results.append(lm)
+            else:
                 results.append(lm)
-        else:
-            results.append(lm)
 
     if resolve_inserts and inserts:
         for ins_i, ins in enumerate(inserts, 1):

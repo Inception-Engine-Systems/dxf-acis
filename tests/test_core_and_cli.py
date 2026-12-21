@@ -770,26 +770,36 @@ def test_all_10_real_sat_fixtures() -> None:
         "rosetta_wall_door_window.sat",
     }
 
+    # One entity per ACIS body, as AutoCAD's ACISIN makes them; every other file has a single body.
+    expected_bodies = {
+        "rosetta_nurbs.from_conversion.extrude.sat": 7,
+        "rosetta_wall_door_window.sat": 7,
+        "tbc_revit_solid.sat": 3,
+    }
+
     vols: dict[str, float] = {}
     for sat_path in sat_files:
         loaded = load_acis_models(sat_path)
-        assert len(loaded) == 1
-        lm = loaded[0]
+        assert len(loaded) == expected_bodies.get(sat_path.name, 1)
         segs = 32 if sat_path.name == "ansys_implant_rod.sat" else 24
-        m = tessellate_acis_model(lm.model, name=lm.name, angular_segments=segs, entity_type=lm.entity_type)
-        d = m.diagnostics
-        assert d.face_count > 0
-        assert d.non_manifold_edges == 0
-        assert m.warnings == []
-        if sat_path.name == "rosetta_nurbs_rational.sat":
-            assert lm.entity_type == "SURFACE"
-            assert d.is_open_sheet
-        if sat_path.name in expected_watertight_sats:
-            assert d.is_watertight_manifold, f"{sat_path.name} expected watertight manifold"
-            assert d.signed_volume_mm3 > 0.0
-        vols[sat_path.name] = d.signed_volume_mm3
+        vols[sat_path.name] = 0.0
+        for k, lm in enumerate(loaded):
+            m = tessellate_acis_model(lm.model, name=lm.name, angular_segments=segs, entity_type=lm.entity_type)
+            d = m.diagnostics
+            assert d.face_count > 0
+            assert d.non_manifold_edges == 0
+            assert m.warnings == []
+            if sat_path.name == "rosetta_nurbs_rational.sat":
+                assert lm.entity_type == "SURFACE"
+                assert d.is_open_sheet
+            if sat_path.name in expected_watertight_sats and lm.entity_type == "3DSOLID":
+                assert d.is_watertight_manifold, f"{lm.name} expected watertight manifold"
+                assert d.signed_volume_mm3 > 0.0
+            if k == 0 or lm.entity_type == "3DSOLID":
+                vols[sat_path.name] += d.signed_volume_mm3
 
     assert abs(vols["rosetta_wall_door_window.sat"] - 2020913370.80) < 1.0
+    assert abs(vols["rosetta_nurbs.from_conversion.extrude.sat"] - 6056.078125) < 1e-6
 
 
 def test_dxf_insert_block_resolution() -> None:

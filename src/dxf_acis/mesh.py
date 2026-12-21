@@ -1866,6 +1866,9 @@ class MeshResult:
     section: str = "ENTITIES"
     handle: str = ""
     source_format: str = "sat"
+    # Volume between the triangles and the true analytic surfaces (cylinder, cone, sphere, torus).
+    # Add it to the mesh volume to remove the faceting bias (a 256-gon is 0.01 % smaller than its circle).
+    volume_correction: float = 0.0
 
 
 def compute_mesh_diagnostics(
@@ -2026,6 +2029,7 @@ def tessellate_acis_model(
     """Tessellate all analytic B-Rep shells in an AcisModel into a triangle mesh."""
     all_vertices: list[Vec3] = []
     all_faces: list[tuple[int, int, int]] = []
+    vol_corr = [0.0]  # volume between the triangles and the true curved surfaces
     warnings: list[str] = []
     # ACIS header unit -> mm. AutoCAD ignores this unit for DXF 3DSOLIDs (coordinates are drawing units),
     # so callers that need DXF-consistent coordinates pass apply_header_units=False.
@@ -2477,7 +2481,9 @@ def tessellate_acis_model(
             else:
                 local_faces.append((v0, v1, v2))
 
+        _face_marks: list[tuple[int, int]] = []  # (face id, index of its first triangle)
         for fid in face_ids:
+            _face_marks.append((fid, len(local_faces)))
             frec = model.records[fid]
             if _face_is_double_sided(frec):
                 saw_double_sided = True
@@ -3753,6 +3759,131 @@ def tessellate_acis_model(
             else:
                 warnings.append(f"Unsupported surface type '{stype}' on face ${fid} (skipped cleanly).")
 
+        # curvature correction. For every triangle of an analytic curved face integrate the gap to
+        # the true surface with the edge-midpoint rule: gap volume = area / 3 * (sum of the three edge-midpoint gaps).
+        _marks2 = _face_marks + [(-1, len(local_faces))]
+        _shell_corr = 0.0
+        for (_f, _i0), (_, _i1) in itertools.pairwise(_marks2):
+            if _i1 <= _i0:
+                continue
+            _sid = next(
+                (
+                    r
+                    for r in _payload_refs(model.records[_f])
+                    if r >= 0 and r in model.records and model.records[r].entity_type.endswith("-surface")
+                ),
+                None,
+            )
+            if _sid is None:
+                continue
+            _st = model.records[_sid].entity_type
+            _nm = _payload_floats_and_vecs(model.records[_sid])
+            _proj = None
+            _pre = None
+            _pre_fac = 1.0
+            if _st == "sphere-surface" and len(_nm) >= 4:
+                _c0 = (_nm[0], _nm[1], _nm[2])
+                _R0 = abs(float(_nm[3]))
+
+                def _proj(_m: Vec3, _c0: Vec3 = _c0, _R0: float = _R0) -> Vec3 | None:
+                    _r = _v_sub(_m, _c0)
+                    _l = _v_len(_r)
+                    return _v_add(_c0, _v_scale(_r, _R0 / _l)) if _l > 1e-12 else None
+
+            elif _st == "torus-surface" and len(_nm) >= 8:
+                _c0 = (_nm[0], _nm[1], _nm[2])
+                _n0 = _v_norm((_nm[3], _nm[4], _nm[5]))
+                _RM, _rm0 = abs(float(_nm[6])), abs(float(_nm[7]))
+
+                def _proj(
+                    _m: Vec3, _c0: Vec3 = _c0, _n0: Vec3 = _n0, _RM: float = _RM, _rm0: float = _rm0
+                ) -> Vec3 | None:
+                    _r = _v_sub(_m, _c0)
+                    _rad = _v_sub(_r, _v_scale(_n0, _v_dot(_r, _n0)))
+                    _l = _v_len(_rad)
+                    if _l < 1e-12:
+                        return None
+                    _cq = _v_add(_c0, _v_scale(_rad, _RM / _l))
+                    _t = _v_sub(_m, _cq)
+                    _lt = _v_len(_t)
+                    return _v_add(_cq, _v_scale(_t, _rm0 / _lt)) if _lt > 1e-12 else None
+
+            elif _st == "cone-surface" and len(_nm) >= 12:
+                _c0 = (_nm[0], _nm[1], _nm[2])
+                _n0 = _v_norm((_nm[3], _nm[4], _nm[5]))
+                _rt0 = float(_nm[9]) if abs(_nm[9]) > 1e-12 else 1.0
+                if abs(_rt0 - 1.0) > 1e-9:
+                    # elliptical cross-section: squash the minor direction so the section becomes a circle,
+                    # integrate the gap there, and scale the gap volume back by the same factor
+                    _mj = (_nm[6], _nm[7], _nm[8])
+                    _ue = _v_norm(_mj)
+                    _ve = _v_norm(_v_cross(_n0, _ue))
+
+                    def _pre(_p: Vec3, _c0: Vec3 = _c0, _ve: Vec3 = _ve, _rt0: float = _rt0) -> Vec3:
+                        _r = _v_sub(_p, _c0)
+                        return _v_add(_p, _v_scale(_ve, _v_dot(_r, _ve) * (1.0 / _rt0 - 1.0)))
+
+                    _pre_fac = abs(_rt0)
+                # radius as a linear function of height, fitted from the face's own vertices (all on the surface)
+                _vs = {v for t in local_faces[_i0:_i1] for v in t}
+                _zz, _rr = [], []
+                for v in _vs:
+                    _r = _v_sub(_pre(local_verts[v]) if _pre is not None else local_verts[v], _c0)
+                    _z = _v_dot(_r, _n0)
+                    _zz.append(_z)
+                    _rr.append(_v_len(_v_sub(_r, _v_scale(_n0, _z))))
+                _zm = sum(_zz) / len(_zz)
+                _rmn = sum(_rr) / len(_rr)
+                _szz = sum((z - _zm) ** 2 for z in _zz)
+                _k0 = (
+                    sum((z - _zm) * (r - _rmn) for z, r in zip(_zz, _rr)) / _szz
+                    if abs(_nm[10]) > 1e-12 and _szz > 1e-18
+                    else 0.0
+                )
+
+                def _proj(
+                    _m: Vec3, _c0: Vec3 = _c0, _n0: Vec3 = _n0, _zm: float = _zm, _rmn: float = _rmn, _k0: float = _k0
+                ) -> Vec3 | None:
+                    _r = _v_sub(_m, _c0)
+                    _z = _v_dot(_r, _n0)
+                    _rad = _v_sub(_r, _v_scale(_n0, _z))
+                    _l = _v_len(_rad)
+                    if _l < 1e-12:
+                        return None
+                    return _v_add(_v_add(_c0, _v_scale(_n0, _z)), _v_scale(_rad, (_rmn + _k0 * (_z - _zm)) / _l))
+
+            if _proj is None:
+                continue
+            _fc = 0.0
+            _ok = True
+            for _a, _b, _c in local_faces[_i0:_i1]:
+                _pa, _pb, _pc = local_verts[_a], local_verts[_b], local_verts[_c]
+                if _pre is not None:
+                    _pa, _pb, _pc = _pre(_pa), _pre(_pb), _pre(_pc)
+                _nn = _v_cross(_v_sub(_pb, _pa), _v_sub(_pc, _pa))
+                _ar2 = _v_len(_nn)
+                if _ar2 < 1e-300:
+                    continue
+                _nn = _v_scale(_nn, 1.0 / _ar2)
+                _g = 0.0
+                for _p, _q in ((_pa, _pb), (_pb, _pc), (_pc, _pa)):
+                    _m = _v_scale(_v_add(_p, _q), 0.5)
+                    _pp = _proj(_m)
+                    if _pp is None:
+                        _ok = False
+                        break
+                    _dv = _v_sub(_pp, _m)
+                    if _v_len(_dv) > 0.2 * _v_len(_v_sub(_p, _q)):
+                        _ok = False  # triangle far from the surface: the small-gap rule does not apply
+                        break
+                    _g += _v_dot(_dv, _nn)
+                if not _ok:
+                    break
+                _fc += 0.5 * _ar2 / 3.0 * _g
+            if _ok:
+                _shell_corr += _fc * _pre_fac
+        vol_corr[0] += _shell_corr * (abs(scale) * units_mm) ** 3
+
         # Apply body transform & units scaling, append to target mesh chunk
         out_verts = all_vertices if target_verts is None else target_verts
         out_faces = all_faces if target_faces is None else target_faces
@@ -3769,7 +3900,7 @@ def tessellate_acis_model(
     if not body_ids:
         warnings.append("No ACIS body entity found in model.")
 
-    body_chunks: list[tuple[list[Vec3], list[tuple[int, int, int]]]] = []
+    body_chunks: list[tuple[list[Vec3], list[tuple[int, int, int]], float]] = []
     for bid in body_ids:
         brec = model.records[bid]
         tref = _find_ref_by_type(model, brec, "transform")
@@ -3777,12 +3908,13 @@ def tessellate_acis_model(
         lump_head = _find_ref_by_type(model, brec, "lump")
         bv: list[Vec3] = []
         bf: list[tuple[int, int, int]] = []
+        corr_before = vol_corr[0]
         for lid in _walk_linked(lump_head, "lump", next_ref_slot=0):
             shell_head = _find_ref_by_type(model, model.records[lid], "shell")
             for sid in _walk_linked(shell_head, "shell", next_ref_slot=0):
                 _tessellate_shell(sid, mat, trans, scale, flip_winding=reflect, target_verts=bv, target_faces=bf)
         if bf:
-            body_chunks.append((bv, bf))
+            body_chunks.append((bv, bf, vol_corr[0] - corr_before))
 
     selected_chunks = body_chunks
     if entity_type == "3DSOLID" and len(body_chunks) > 1:
@@ -3794,7 +3926,7 @@ def tessellate_acis_model(
         if watertight_chunks and len(watertight_chunks) < len(body_chunks):
             selected_chunks = watertight_chunks
 
-    for bv, bf in selected_chunks:
+    for bv, bf, _bc in selected_chunks:
         base_off = len(all_vertices)
         all_vertices.extend(bv)
         for i0, i1, i2 in bf:
@@ -3820,6 +3952,7 @@ def tessellate_acis_model(
         section=section,
         handle=handle,
         source_format=model.source_format,
+        volume_correction=sum(chunk[2] for chunk in selected_chunks),
     )
 
 

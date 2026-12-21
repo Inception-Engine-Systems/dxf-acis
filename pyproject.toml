@@ -29,6 +29,7 @@ dependencies = []
 
 [project.optional-dependencies]
 brep = ["cadquery-ocp"]
+mesh = ["shapely>=2.1", "numpy"]
 dev = ["pytest", "ruff"]
 
 [project.scripts]

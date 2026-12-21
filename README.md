@@ -39,6 +39,13 @@ For standalone OpenCASCADE `STEP` export outside FreeCAD:
 pip install "dxf-acis[brep]"
 ```
 
+For a constrained Delaunay triangulation of trimmed faces in the mesh route (without it, holes are bridged and the
+faces ear-clipped, with the same accuracy on the test fixtures):
+
+```bash
+pip install "dxf-acis[mesh]"
+```
+
 Inspect any `.dxf`, `.sat`, or `.sab` file:
 
 ```bash

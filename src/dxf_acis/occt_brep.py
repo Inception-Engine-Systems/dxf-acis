@@ -113,9 +113,11 @@ def build_occt_shape_from_model(
     model: AcisModel,
     name: str = "ACIS_OCCT_Solid",
     entity_type: str = "3DSOLID",
+    apply_header_units: bool = True,
 ) -> OCCTSolidResult:
     """Reconstruct an exact analytic OpenCASCADE TopoDS_Solid/TopoDS_Shape from an AcisModel."""
     from OCP.BRep import BRep_Builder
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.BRepBuilderAPI import (
         BRepBuilderAPI_GTransform,
         BRepBuilderAPI_MakeEdge,
@@ -139,6 +141,7 @@ def build_occt_shape_from_model(
         Geom_SphericalSurface,
         Geom_ToroidalSurface,
     )
+    from OCP.GeomAbs import GeomAbs_Sphere
     from OCP.gp import gp_Circ, gp_Elips, gp_GTrsf, gp_Trsf
     from OCP.GProp import GProp_GProps
     from OCP.ShapeFix import ShapeFix_Face, ShapeFix_Shape, ShapeFix_Solid
@@ -149,7 +152,9 @@ def build_occt_shape_from_model(
     from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Iterator
 
     warnings: list[str] = []
-    units_mm = float(model.header.units_scale_mm or 1.0)
+    # ACIS header unit -> mm. AutoCAD ignores this unit for DXF 3DSOLIDs (coordinates are drawing units),
+    # so callers that need DXF-consistent coordinates pass apply_header_units=False.
+    units_mm = float(model.header.units_scale_mm or 1.0) if apply_header_units else 1.0
     subtype_table = build_acis_subtype_table(model.records)
 
     def _matches_type(et: str, expected_type: str) -> bool:
@@ -372,6 +377,49 @@ def build_occt_shape_from_model(
         warnings.append(f"OCCT: unsupported curve '{ctype}' on edge ${edge_id}.")
         return None
 
+    def _acis_tolerance(rec: AcisRecord) -> float:
+        """Tolerance stored on an ACIS tolerant edge or vertex (tedge/tvertex): its last real token. 0 otherwise."""
+        if not rec.entity_type.startswith(("tedge", "tvertex")):
+            return 0.0
+        for tok in reversed(rec.tokens):
+            if isinstance(tok, float):
+                return abs(tok)
+        return 0.0
+
+    def _loop_tolerance(coedge_ids: list[int]) -> float:
+        tol = 0.0
+        for cid in coedge_ids:
+            eid = _find_ref_by_type(model, model.records[cid], "edge")
+            if eid is None:
+                continue
+            erec = model.records[eid]
+            tol = max(tol, _acis_tolerance(erec))
+            for vid in _parse_edge_info(erec)[:2]:
+                if vid is not None:
+                    tol = max(tol, _acis_tolerance(model.records[vid]))
+        return tol
+
+    def _connect_tolerant_wire(edges: Any, tol: float) -> Any | None:
+        """Join edges whose ends miss each other by up to `tol` (ACIS tolerant topology) into one closed wire."""
+        from OCP.ShapeAnalysis import ShapeAnalysis_FreeBounds
+        from OCP.ShapeFix import ShapeFix_Wire
+        from OCP.TopTools import TopTools_HSequenceOfShape
+
+        seq = TopTools_HSequenceOfShape()
+        for edge in edges:
+            seq.Append(edge)
+        joined = TopTools_HSequenceOfShape()
+        ShapeAnalysis_FreeBounds.ConnectEdgesToWires_s(seq, tol, False, joined)
+        if joined.Length() != 1:
+            return None
+        fix = ShapeFix_Wire()
+        fix.Load(TopoDS.Wire_s(joined.Value(1)))
+        fix.SetPrecision(tol)
+        fix.SetMaxTolerance(tol)
+        fix.FixConnected(tol)
+        fix.FixClosed(tol)
+        return fix.Wire()
+
     def _build_wires(face_id: int) -> tuple[list[Any], list[tuple[float, float, float]]]:
         from OCP.TopTools import TopTools_ListOfShape
 
@@ -403,6 +451,16 @@ def build_occt_shape_from_model(
                 wb.Add(elist)
                 if wb.IsDone():
                     wires.append(wb.Wire())
+                    continue
+                # ACIS tolerant edges/vertices (tedge/tvertex) let curve ends miss their vertices by up to a stored
+                # tolerance; the strict wire builder rejects such a loop and the face used to be dropped silently.
+                tol = _loop_tolerance(co_ids)
+                tolerant_wire = _connect_tolerant_wire(elist, 2.0 * tol) if tol > 0.0 else None
+                if tolerant_wire is not None:
+                    wires.append(tolerant_wire)
+                    warnings.append(f"OCCT: loop ${lid} on face ${face_id} joined within ACIS tolerance {tol:.3g}.")
+                else:
+                    warnings.append(f"OCCT: could not close loop ${lid} on face ${face_id}.")
         return wires, apex_pts
 
     def _collect_shell_faces(shell_id: int) -> list[int]:
@@ -502,6 +560,68 @@ def build_occt_shape_from_model(
                 vol = chk_vol
         return outward_sh, vol
 
+    def _box_holds(outer: Any, inner: Any) -> bool:
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepBndLib import BRepBndLib
+
+        box_o, box_i = Bnd_Box(), Bnd_Box()
+        BRepBndLib.Add_s(outer, box_o)
+        BRepBndLib.Add_s(inner, box_i)
+        lo, hi = box_o.Get(), box_i.Get()
+        return all(lo[k] <= hi[k] and hi[k + 3] <= lo[k + 3] for k in range(3))
+
+    def _sphere_cap_face(face_id: int, sphere_nums: list[float]) -> Any | None:
+        """Exact face for a sphere trimmed by a single circle, on the material side of that circle.
+
+        Such a face has two valid sides. Trimming a Geom_SphericalSurface with the circle lets OCCT pick either
+        one (it picked the wrong one for cuts off the sphere's +Z pole). Instead, the side is taken from the ACIS
+        senses (edge x coedge x face), and the face is built as a sphere segment from the circle's latitude to the
+        pole on that side, with the pole axis along the circle normal.
+        """
+        frec = model.records[face_id]
+        loop_ids = _walk_linked(_find_ref_by_type(model, frec, "loop"), "loop")
+        if len(loop_ids) != 1:
+            return None
+        co_ids = _walk_linked(_find_ref_by_type(model, model.records[loop_ids[0]], "coedge"), "coedge")
+        if len(co_ids) != 1:
+            return None
+        crec = model.records[co_ids[0]]
+        eid = _find_ref_by_type(model, crec, "edge")
+        if eid is None:
+            return None
+        erec = model.records[eid]
+        curve_id = next(
+            (
+                r
+                for r in _payload_refs(erec)
+                if r >= 0 and r in model.records and model.records[r].entity_type == "ellipse-curve"
+            ),
+            None,
+        )
+        if curve_id is None:
+            return None
+        cn = _payload_floats_and_vecs(model.records[curve_id])
+        if len(cn) < 10 or abs(abs(float(cn[9])) - 1.0) > 1e-6:
+            return None  # not a circle
+        sign = 1.0
+        for rec in (erec, crec, frec):
+            if not _sense_is_forward(rec, True):
+                sign = -sign
+        circle_center = (cn[0], cn[1], cn[2])
+        pole = _v_scale(_v_norm((cn[3], cn[4], cn[5])), sign)
+        sphere_center = (sphere_nums[0], sphere_nums[1], sphere_nums[2])
+        radius = abs(sphere_nums[3])
+        height = _v_dot(_v_sub(circle_center, sphere_center), pole) / radius
+        latitude = math.asin(max(-1.0, min(1.0, height)))
+        segment = BRepPrimAPI_MakeSphere(_gp_ax2(sphere_center, pole), radius, latitude, 0.5 * math.pi).Shape()
+        exp_f = TopExp_Explorer(segment, TopAbs_FACE)
+        while exp_f.More():
+            face = TopoDS.Face_s(exp_f.Current())
+            if BRepAdaptor_Surface(face).GetType() == GeomAbs_Sphere:
+                return face
+            exp_f.Next()
+        return None
+
     def _build_raw_shells(shell_ids: list[int]) -> tuple[list[Any], Any | None, bool]:
         face_ids: list[int] = []
         for sid in shell_ids:
@@ -567,6 +687,20 @@ def build_occt_shape_from_model(
                 sin_a = float(nums[10])
                 cos_a = float(nums[11])
                 r_maj = _v_len(major)
+                if len(wires) == 2 and abs(ratio - 1.0) <= 1e-5 and abs(sin_a) < 1e-8:
+                    # Circular cylinder between two rings: trim the exact cylinder with both rings. A ruled loft is
+                    # only exact when the rings are parallel; where a sweep mitres, a ring is a tilted ellipse and
+                    # the loft cuts the corner (the swept solid comes out too small).
+                    cyl_face = BRepBuilderAPI_MakeFace(
+                        Geom_CylindricalSurface(_gp_ax3(root, axis, major), r_maj), wires[0], True
+                    )
+                    if cyl_face.IsDone():
+                        cyl_face.Add(wires[1])
+                        cyl_fix = ShapeFix_Face(cyl_face.Face())
+                        cyl_fix.Perform()
+                        sewing.Add(cyl_fix.Face())
+                        built_faces += 1
+                        continue
                 if len(wires) == 2:
                     # Two-ring cylindrical/conical/elliptical frustum: build exact ruled OCCT surface between the 2 exact wires
                     from OCP.BRepOffsetAPI import BRepOffsetAPI_ThruSections
@@ -651,6 +785,11 @@ def build_occt_shape_from_model(
                 ax3 = _gp_ax3(center, normal)
                 gsurf = Geom_ToroidalSurface(ax3, abs(nums[6]), abs(nums[7]))
             elif stype == "sphere-surface" and len(nums) >= 4:
+                cap = _sphere_cap_face(fid, nums)
+                if cap is not None:
+                    sewing.Add(cap)
+                    built_faces += 1
+                    continue
                 ax3 = _gp_ax3((nums[0], nums[1], nums[2]), (0.0, 0.0, 1.0))
                 gsurf = Geom_SphericalSurface(ax3, abs(nums[3]))
             elif stype == "spline-surface":
@@ -691,6 +830,8 @@ def build_occt_shape_from_model(
                 continue
 
             if gsurf is None or not wires:
+                reason = "no boundary wire" if gsurf is not None else "no surface geometry"
+                warnings.append(f"OCCT: face ${fid} ({stype}) skipped: {reason}; the shell will be open.")
                 continue
 
             if len(wires) == 1:
@@ -789,7 +930,7 @@ def build_occt_shape_from_model(
         reflect: bool,
     ) -> Any | None:
         del reflect
-        closed_shells: list[Any] = []
+        closed_shells: list[list[Any]] = []
         sheet_shapes: list[Any] = []
         saw_double = False
 
@@ -798,21 +939,29 @@ def build_occt_shape_from_model(
             if is_dbl:
                 saw_double = True
             if shells:
-                closed_shells.extend(shells)
+                closed_shells.append(shells)
             if sheet is not None:
                 sheet_shapes.append(sheet)
 
         built_lump_parts: list[Any] = []
         if not saw_double and entity_type == "3DSOLID" and closed_shells:
-            oriented: list[tuple[Any, float]] = []
-            for sh in closed_shells:
-                item = _orient_shell_outward(sh)
-                if item is not None and item[1] > 0.0:
-                    oriented.append(item)
-            if oriented:
-                oriented.sort(key=lambda pair: pair[1], reverse=True)
-                outer_sh, outer_vol = oriented[0]
-                inner_items = oriented[1:]
+            # Sewing returns one shell per connected piece. Bodies that touch only at a vertex or along an edge
+            # (one non-manifold ACIS shell) come back as several shells. Those are pieces of material side by side,
+            # not hollow spaces: only the further ACIS shells of the lump bound hollow spaces.
+            pieces_per_shell: list[list[tuple[Any, float]]] = []
+            for shells in closed_shells:
+                pieces = [item for item in map(_orient_shell_outward, shells) if item is not None and item[1] > 0.0]
+                if pieces:
+                    pieces_per_shell.append(sorted(pieces, key=lambda pair: pair[1], reverse=True))
+            pieces_per_shell.sort(key=lambda pieces: sum(vol for _, vol in pieces), reverse=True)
+            outer_pieces = pieces_per_shell[0] if pieces_per_shell else []
+            hollow_items = [item for pieces in pieces_per_shell[1:] for item in pieces]
+            inner_by_piece: list[list[tuple[Any, float]]] = [[] for _ in outer_pieces]
+            for item in hollow_items:
+                # a hollow space belongs to the smallest outer piece whose bounding box holds it
+                holders = [i for i, (sh, _) in enumerate(outer_pieces) if _box_holds(sh, item[0])]
+                inner_by_piece[max(holders) if holders else 0].append(item)
+            for (outer_sh, outer_vol), inner_items in zip(outer_pieces, inner_by_piece):
                 ms = BRepBuilderAPI_MakeSolid(outer_sh)
                 for inner_sh, _ in inner_items:
                     ms.Add(TopoDS.Shell_s(inner_sh.Reversed()))
@@ -1076,6 +1225,7 @@ def dxf_to_occt_shapes(
     path: str | Path,
     include_blocks: bool = True,
     resolve_inserts: bool = True,
+    apply_header_units: bool = True,
 ) -> list[OCCTSolidResult]:
     """Load a DXF, SAT, or SAB file and reconstruct exact OpenCASCADE B-Rep shapes."""
     from OCP.BRepCheck import BRepCheck_Analyzer
@@ -1095,6 +1245,7 @@ def dxf_to_occt_shapes(
                 lm.model,
                 name=lm.name,
                 entity_type=lm.entity_type,
+                apply_header_units=apply_header_units,
             )
         base_res = cached_by_model[mkey]
         if lm.insert_placement is not None and base_res.shape is not None:

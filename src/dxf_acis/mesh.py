@@ -17,6 +17,7 @@ Zero external dependencies (Python 3 stdlib only). Supports:
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import re
@@ -1382,6 +1383,9 @@ def _ear_clip_2d(ring_vids: list[int], uv_map: dict[int, Vec2]) -> list[tuple[in
 # ---------------------------------------------------------------------------
 
 
+_SPAN_SEGS = 8  # samples per knot span of a spline edge
+
+
 @dataclass
 class MeshDiagnostics:
     vertex_count: int
@@ -1866,12 +1870,20 @@ def tessellate_acis_model(
                             mid_ks.reverse()
                         vids = [v_start_id] + [_alloc_vert(eval_bspline_curve(bsc, k)) for k in mid_ks] + [v_end_id]
                     else:
-                        span_frac = abs(t1 - t0) / max(1e-9, bsc.u_max - bsc.u_min)
-                        base_segs = max(8, min(angular_segments, len(bsc.distinct_knots) * 4))
-                        n_seg = max(6, round(base_segs * max(0.35, span_frac)))
+                        # Sample every knot span separately. Sampling the whole curve uniformly in parameter left
+                        # short spans of an unevenly knotted intersection curve (terrain cut by a plane) without a
+                        # sample, and the boundary was cut short.
+                        lo_t, hi_t = min(t0, t1), max(t0, t1)
+                        brk = [lo_t] + [k for k in bsc.distinct_knots if lo_t + 1e-9 < k < hi_t - 1e-9] + [hi_t]
+                        ts: list[float] = []
+                        for k0, k1 in itertools.pairwise(brk):
+                            for step in range(_SPAN_SEGS):
+                                ts.append(k0 + (k1 - k0) * (step / _SPAN_SEGS))
+                        ts = ts[1:]
+                        if t1 < t0:
+                            ts.reverse()
                         vids = [v_start_id]
-                        for step in range(1, n_seg):
-                            tk = t0 + (t1 - t0) * (step / n_seg)
+                        for tk in ts:
                             vids.append(_alloc_vert(eval_bspline_curve(bsc, tk)))
                         vids.append(v_start_id if is_closed_loop else v_end_id)
                     edge_to_vids[edge_id] = vids

@@ -67,8 +67,8 @@
       "expectedSolidCount": 1,
       "requireWatertightManifold": true,
       "firstSolid": {
-        "vertexCount": 21,
-        "faceCount": 38,
+        "vertexCount": 33,
+        "faceCount": 62,
         "boundaryEdges": 0,
         "nonManifoldEdges": 0,
         "eulerChi": 2

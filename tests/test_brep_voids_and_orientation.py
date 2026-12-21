@@ -410,3 +410,87 @@ def test_second_shapefix_shape_disables_fix_solid_mode(monkeypatch: pytest.Monke
     res = build_occt_shape_from_model(model, name="SPY_SOLID_MODE")
     assert res.is_solid and res.is_valid_brep
     assert seen_modes and all(m == 0 for m in seen_modes), f"expected FixSolidMode==0, got {seen_modes}"
+
+
+def _moebius_band_sat(mirror: bool) -> str:
+    """A one-sided band of ten planar triangles: a shell that cannot be oriented."""
+    n_seg = 5
+    sign = -1.0 if mirror else 1.0
+    row_p: list[tuple[float, float, float]] = []
+    row_q: list[tuple[float, float, float]] = []
+    for i in range(n_seg):
+        ang = 2.0 * math.pi * i / n_seg
+        half = ang / 2.0
+        mid = (10.0 * math.cos(ang), 10.0 * math.sin(ang), 50.0)
+        off = (2.0 * math.cos(half) * math.cos(ang), 2.0 * math.cos(half) * math.sin(ang), 2.0 * math.sin(half))
+        row_p.append((mid[0] + off[0], sign * (mid[1] + off[1]), mid[2] + off[2]))
+        row_q.append((mid[0] - off[0], sign * (mid[1] - off[1]), mid[2] - off[2]))
+    triangles: list[tuple[tuple[float, float, float], ...]] = []
+    for i in range(n_seg):
+        # the last segment joins the first one with the two rows swapped: the half twist
+        p_next, q_next = (row_p[i + 1], row_q[i + 1]) if i + 1 < n_seg else (row_q[0], row_p[0])
+        triangles.append((row_p[i], row_q[i], p_next))
+        triangles.append((row_q[i], q_next, p_next))
+
+    sb = _SatBuilder()
+    body_id = sb.add("")
+    lump_id = sb.add("")
+    shell_id = sb.add("")
+    face_ids = [sb.add("") for _ in triangles]
+    for k, corners in enumerate(triangles):
+        a, b, c = corners
+        u = (b[0] - a[0], b[1] - a[1], b[2] - a[2])
+        v = (c[0] - a[0], c[1] - a[1], c[2] - a[2])
+        nrm = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        len_n = math.sqrt(nrm[0] ** 2 + nrm[1] ** 2 + nrm[2] ** 2)
+        len_u = math.sqrt(u[0] ** 2 + u[1] ** 2 + u[2] ** 2)
+        surf_id = sb.add(
+            f"plane-surface $-1 {a[0]} {a[1]} {a[2]} "
+            f"{nrm[0] / len_n} {nrm[1] / len_n} {nrm[2] / len_n} "
+            f"{u[0] / len_u} {u[1] / len_u} {u[2] / len_u} forward_v I I I I #"
+        )
+        v_ids = [sb.add(f"vertex $-1 $-1 ${sb.add(f'point $-1 {x} {y} {z} #')} #") for x, y, z in corners]
+        loop_id = sb.add("")
+        co_ids = [sb.add("") for _ in range(3)]
+        for j in range(3):
+            pa, pb = corners[j], corners[(j + 1) % 3]
+            d = (pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2])
+            ln = math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2)
+            cid = sb.add(f"straight-curve $-1 {pa[0]} {pa[1]} {pa[2]} {d[0] / ln} {d[1] / ln} {d[2] / ln} I I #")
+            eid = sb.add(f"edge $-1 ${v_ids[j]} 0 ${v_ids[(j + 1) % 3]} {ln} $-1 ${cid} forward @7 unknown #")
+            sb.lines[co_ids[j]] = (
+                f"coedge $-1 ${co_ids[(j + 1) % 3]} ${co_ids[(j - 1) % 3]} $-1 ${eid} forward ${loop_id} # "
+            )
+        next_f = face_ids[k + 1] if k + 1 < len(face_ids) else -1
+        sb.lines[loop_id] = f"loop $-1 $-1 ${co_ids[0]} ${face_ids[k]} #"
+        sb.lines[face_ids[k]] = f"face $-1 ${next_f} ${loop_id} ${shell_id} $-1 ${surf_id} forward single #"
+    sb.lines[shell_id] = f"shell $-1 $-1 $-1 ${face_ids[0]} $-1 ${lump_id} #"
+    sb.lines[lump_id] = f"lump $-1 $-1 ${shell_id} ${body_id} #"
+    sb.lines[body_id] = f"body $-1 ${lump_id} $-1 $-1 #"
+    header = [
+        "700 0 1 0",
+        "10 test-model 10 acis-7.0 24 Sun Dec 20 12:00:00 2026",
+        "1 9.9999999999999995e-07 1e-10",
+    ]
+    return "\n".join(header + sb.lines + ["End-of-ACIS-data"]) + "\n"
+
+
+@pytest.mark.parametrize("mirror", [False, True], ids=["band", "mirrored_band"])
+def test_shell_that_cannot_be_oriented_is_returned_as_a_shell(mirror: bool) -> None:
+    # ShapeFix_Solid cannot make a solid from a one-sided shell and hands back a
+    # shell. Its signed volume is arbitrary, and so is the sign: the band and its
+    # mirror image give opposite signs, and both must come back as an open shell.
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
+    from OCP.TopExp import TopExp_Explorer
+
+    res = build_occt_shape_from_model(parse_acis_sat(_moebius_band_sat(mirror)), "MOEBIUS_BAND", "3DSOLID")
+
+    assert res.shape is not None
+    assert not res.is_solid
+    assert not TopExp_Explorer(res.shape, TopAbs_SOLID).More()
+    n_faces = 0
+    exp = TopExp_Explorer(res.shape, TopAbs_FACE)
+    while exp.More():
+        n_faces += 1
+        exp.Next()
+    assert n_faces == 10

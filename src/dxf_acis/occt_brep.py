@@ -443,6 +443,12 @@ def build_occt_shape_from_model(
         BRepGProp.VolumeProperties_s(shape, props)
         return float(props.Mass())
 
+    def _reversed_shape(shape: Any) -> Any:
+        # ShapeFix_Solid hands back a shell when it cannot make a solid (an open
+        # shell that cannot be oriented), so only a real solid is downcast.
+        rev = shape.Reversed()
+        return TopoDS.Solid_s(rev) if rev.ShapeType() == TopAbs_SOLID else rev
+
     def _ensure_positive_solid_orientation(shape: Any) -> Any:
         stype = shape.ShapeType()
         if stype == TopAbs_SOLID:
@@ -479,7 +485,7 @@ def build_occt_shape_from_model(
         fixed_solid = sfix.Solid()
         vol = _signed_volume(fixed_solid)
         if vol < 0.0:
-            fixed_solid = TopoDS.Solid_s(fixed_solid.Reversed())
+            fixed_solid = _reversed_shape(fixed_solid)
             vol = -vol
         exp_sh = TopExp_Explorer(fixed_solid, TopAbs_SHELL)
         if not exp_sh.More():
@@ -817,7 +823,7 @@ def build_occt_shape_from_model(
                         sfix.Perform()
                         cand = sfix.Solid()
                         if _signed_volume(cand) < 0.0:
-                            cand = TopoDS.Solid_s(cand.Reversed())
+                            cand = _reversed_shape(cand)
                         result_shape = cand
                     else:
                         expected_vol = outer_vol - sum(iv for _, iv in inner_items)
@@ -826,7 +832,7 @@ def build_occt_shape_from_model(
                         sfix.Perform()
                         cand = sfix.Solid()
                         if _signed_volume(cand) < 0.0:
-                            cand = TopoDS.Solid_s(cand.Reversed())
+                            cand = _reversed_shape(cand)
                         tol_v = max(1e-2, 1e-3 * outer_vol)
                         cand_ok = (
                             bool(BRepCheck_Analyzer(cand).IsValid())

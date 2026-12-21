@@ -27,6 +27,7 @@ from typing import Any
 
 from .nurbs import (
     SurfaceUVProjector,
+    _detect_linear_v_extrusion,
     build_acis_subtype_table,
     eval_bspline_curve,
     eval_bspline_pcurve,
@@ -1440,6 +1441,119 @@ def compute_mesh_diagnostics(
     )
 
 
+def _resolve_vertex_positions(model: AcisModel, subtype_table: list[list[Any]]) -> dict[int, Vec3]:
+    """Repair stale vertex point coordinates when >=2 incident curves agree on a consensus endpoint."""
+    raw_pts: dict[int, Vec3] = {}
+    for vid, rec in model.records.items():
+        if _is_vertex_type(rec.entity_type):
+            pt_ref = _find_ref_by_type(model, rec, "point")
+            if pt_ref is not None and pt_ref in model.records:
+                coords = _payload_floats_and_vecs(model.records[pt_ref])
+                if len(coords) >= 3:
+                    raw_pts[vid] = (coords[0], coords[1], coords[2])
+
+    candidates: dict[int, list[tuple[int, Vec3]]] = {}
+    for eid, erec in model.records.items():
+        if not _is_edge_type(erec.entity_type):
+            continue
+        payload = _strip_entity_header(erec)
+        v_refs: list[tuple[int, int]] = []
+        for idx_i, tok in enumerate(payload):
+            if _is_ref(tok):
+                rid = tok[1]
+                if rid >= 0 and rid in model.records and _is_vertex_type(model.records[rid].entity_type):
+                    v_refs.append((idx_i, rid))
+                    if len(v_refs) == 2:
+                        break
+        if len(v_refs) < 2:
+            continue
+        (i0, v0), (i1, v1) = v_refs[0], v_refs[1]
+        if v0 == v1 or v0 not in raw_pts or v1 not in raw_pts:
+            continue
+        curve_ref = next(
+            (
+                r
+                for r in _payload_refs(erec)
+                if r >= 0 and r in model.records and model.records[r].entity_type.endswith("-curve")
+            ),
+            None,
+        )
+        if curve_ref is None:
+            continue
+        crec = model.records[curve_ref]
+        ctype = crec.entity_type
+        if ctype == "straight-curve":
+            t0 = (
+                float(payload[i0 + 1])
+                if (i0 + 1 < i1 and isinstance(payload[i0 + 1], (int, float)) and not isinstance(payload[i0 + 1], bool))
+                else None
+            )
+            t1 = (
+                float(payload[i1 + 1])
+                if (
+                    i1 + 1 < len(payload)
+                    and isinstance(payload[i1 + 1], (int, float))
+                    and not isinstance(payload[i1 + 1], bool)
+                )
+                else None
+            )
+            nums = _payload_floats_and_vecs(crec)
+            if t0 is not None and t1 is not None and abs(t1 - t0) > 1e-12 and len(nums) >= 6:
+                orig = (nums[0], nums[1], nums[2])
+                dvec = (nums[3], nums[4], nums[5])
+                if _v_len(dvec) > 1e-12:
+                    c0 = _v_add(orig, _v_scale(dvec, t0))
+                    c1 = _v_add(orig, _v_scale(dvec, t1))
+                    candidates.setdefault(v0, []).append((eid, c0))
+                    candidates.setdefault(v1, []).append((eid, c1))
+        elif ctype == "intcurve-curve":
+            bsc = parse_acis_bspline_curve(crec.tokens, subtype_table)
+            if bsc is not None:
+                c0 = eval_bspline_curve(bsc, bsc.u_min)
+                c1 = eval_bspline_curve(bsc, bsc.u_max)
+                p0, p1 = raw_pts[v0], raw_pts[v1]
+                d_fwd = _v_len(_v_sub(c0, p0)) + _v_len(_v_sub(c1, p1))
+                d_rev = _v_len(_v_sub(c0, p1)) + _v_len(_v_sub(c1, p0))
+                if d_fwd <= d_rev:
+                    candidates.setdefault(v0, []).append((eid, c0))
+                    candidates.setdefault(v1, []).append((eid, c1))
+                else:
+                    candidates.setdefault(v0, []).append((eid, c1))
+                    candidates.setdefault(v1, []).append((eid, c0))
+
+    resolved = dict(raw_pts)
+    tol = 1e-3
+    for vid, cands in candidates.items():
+        if len(cands) < 2:
+            continue
+        p_raw = raw_pts[vid]
+        if all(_v_len(_v_sub(pt, p_raw)) <= tol for _, pt in cands):
+            continue
+        # Cluster candidate endpoints from distinct edges that agree within tolerance
+        best_cluster: list[Vec3] = []
+        best_edges: set[int] = set()
+        for _, seed_pt in cands:
+            cluster_pts: list[Vec3] = []
+            cluster_edges: set[int] = set()
+            for eid, pt in cands:
+                if _v_len(_v_sub(pt, seed_pt)) <= tol:
+                    cluster_pts.append(pt)
+                    cluster_edges.add(eid)
+            if len(cluster_edges) > len(best_edges):
+                best_edges = cluster_edges
+                best_cluster = cluster_pts
+        if len(best_edges) >= 2:
+            n_c = float(len(best_cluster))
+            mean_pt = (
+                sum(p[0] for p in best_cluster) / n_c,
+                sum(p[1] for p in best_cluster) / n_c,
+                sum(p[2] for p in best_cluster) / n_c,
+            )
+            if _v_len(_v_sub(mean_pt, p_raw)) > tol:
+                resolved[vid] = mean_pt
+    return resolved
+
+
 def tessellate_acis_model(
     model: AcisModel,
     name: str = "ACIS_Solid",
@@ -1459,8 +1573,11 @@ def tessellate_acis_model(
     saw_double_sided = False
     saw_single_sided = False
     subtype_table = build_acis_subtype_table(model.records)
+    resolved_pts = _resolve_vertex_positions(model, subtype_table)
 
     def _get_point(vertex_rec_id: int) -> Vec3:
+        if vertex_rec_id in resolved_pts:
+            return resolved_pts[vertex_rec_id]
         vrec = model.records[vertex_rec_id]
         pt_ref = _find_ref_by_type(model, vrec, "point")
         if pt_ref is None:
@@ -1543,6 +1660,8 @@ def tessellate_acis_model(
         trans: Vec3,
         scale: float,
         flip_winding: bool,
+        target_verts: list[Vec3] | None = None,
+        target_faces: list[tuple[int, int, int]] | None = None,
     ) -> None:
         nonlocal saw_double_sided, saw_single_sided
         face_ids = _collect_shell_faces(shell_id)
@@ -2117,6 +2236,88 @@ def tessellate_acis_model(
                 rad = abs(float(nums[3]))
                 sign = 1.0 if f_fwd else -1.0
                 if loops:
+                    # Single planar circular cut loop on a sphere: stitch exact boundary loop rings up to cap apex
+                    if len(loops) == 1 and len(loops[0]) >= 3:
+                        lp0 = loops[0]
+                        n_lp0 = len(lp0)
+                        nx = ny = nz = 0.0
+                        for i in range(n_lp0):
+                            pa = local_verts[lp0[i]]
+                            pb = local_verts[lp0[(i + 1) % n_lp0]]
+                            nx += (pa[1] - pb[1]) * (pa[2] + pb[2])
+                            ny += (pa[2] - pb[2]) * (pa[0] + pb[0])
+                            nz += (pa[0] - pb[0]) * (pa[1] + pb[1])
+                        n_len = _v_len((nx, ny, nz))
+                        if n_len > 1e-12:
+                            n_cut = (nx / n_len, ny / n_len, nz / n_len)
+                            hs = [_v_dot(_v_sub(local_verts[v], center), n_cut) for v in lp0]
+                            h_mean = sum(hs) / n_lp0
+                            planar_tol = max(1e-3 * rad, 1e-5)
+                            if max(abs(h - h_mean) for h in hs) <= planar_tol:
+                                vote = 0.0
+                                for i in range(n_lp0):
+                                    pa = local_verts[lp0[i]]
+                                    pb = local_verts[lp0[(i + 1) % n_lp0]]
+                                    seg_d = _v_sub(pb, pa)
+                                    if _v_len(seg_d) <= 1e-12:
+                                        continue
+                                    mid = _v_scale(_v_add(pa, pb), 0.5)
+                                    out_n = _v_scale(_v_norm(_v_sub(mid, center)), sign)
+                                    vote += _v_dot(_v_cross(out_n, _v_norm(seg_d)), n_cut)
+                                pole_dir = n_cut if vote >= 0.0 else _v_scale(n_cut, -1.0)
+                                h_signed = _v_dot(_v_sub(local_verts[lp0[0]], center), pole_dir)
+                                u_cap, v_cap, _ = _plane_basis(pole_dir)
+                                phi_cut = math.asin(max(-1.0, min(1.0, h_signed / max(rad, 1e-12))))
+                                sweep = 0.5 * math.pi - phi_cut
+                                if sweep > 1e-6:
+                                    n_rings = max(4, round((angular_segments / 2.0) * (sweep / math.pi)))
+                                    thetas = [
+                                        math.atan2(
+                                            _v_dot(_v_sub(local_verts[v], center), v_cap),
+                                            _v_dot(_v_sub(local_verts[v], center), u_cap),
+                                        )
+                                        for v in lp0
+                                    ]
+                                    ring_prev = list(lp0)
+                                    for ir in range(1, n_rings):
+                                        phi = phi_cut + sweep * (ir / float(n_rings))
+                                        r_xy = rad * math.cos(phi)
+                                        z_c = rad * math.sin(phi)
+                                        ring_curr: list[int] = []
+                                        for th in thetas:
+                                            radial = _v_add(
+                                                _v_scale(u_cap, r_xy * math.cos(th)),
+                                                _v_scale(v_cap, r_xy * math.sin(th)),
+                                            )
+                                            ring_curr.append(
+                                                _alloc_vert(_v_add(center, _v_add(radial, _v_scale(pole_dir, z_c))))
+                                            )
+                                        for i in range(n_lp0):
+                                            inext = (i + 1) % n_lp0
+                                            a0, a1 = ring_prev[i], ring_prev[inext]
+                                            b0, b1 = ring_curr[i], ring_curr[inext]
+                                            mid = _v_scale(
+                                                _v_add(
+                                                    _v_add(local_verts[a0], local_verts[a1]),
+                                                    _v_add(local_verts[b0], local_verts[b1]),
+                                                ),
+                                                0.25,
+                                            )
+                                            exp_n = _v_scale(_v_sub(mid, center), sign)
+                                            _emit_tri(a0, a1, b1, exp_n)
+                                            _emit_tri(a0, b1, b0, exp_n)
+                                        ring_prev = ring_curr
+                                    apex_vid = _alloc_vert(_v_add(center, _v_scale(pole_dir, rad)))
+                                    for i in range(n_lp0):
+                                        inext = (i + 1) % n_lp0
+                                        a0, a1 = ring_prev[i], ring_prev[inext]
+                                        mid = _v_scale(
+                                            _v_add(_v_add(local_verts[a0], local_verts[a1]), local_verts[apex_vid]),
+                                            1.0 / 3.0,
+                                        )
+                                        _emit_tri(a0, a1, apex_vid, _v_scale(_v_sub(mid, center), sign))
+                                    continue
+
                     # Trimmed sphere-surface: unwrap loops in spherical (theta, phi) + interior curved refinement
                     node_to_vid: dict[int, int] = {}
                     uv_nodes: dict[int, Vec2] = {}
@@ -2387,6 +2588,89 @@ def tessellate_acis_model(
                     continue
 
                 # Trimmed NURBS surface (handles arbitrary holes, periodic seams & curved interior refinement!)
+                lin_ext = _detect_linear_v_extrusion(bss)
+                if lin_ext is not None:
+                    dv_ext, dv_len = lin_ext
+                    p0_ref = bss.poles[0][0]
+                    inv_dv2 = 1.0 / (dv_len * dv_len)
+                    s_vals = [_v_dot(_v_sub(local_verts[vid], p0_ref), dv_ext) * inv_dv2 for lp in loops for vid in lp]
+                    if s_vals and (min(s_vals) < -1e-3 or max(s_vals) > 1.0 + 1e-3):
+                        # Extrapolate linear-in-v ruled/extruded spline along dv (e.g., sumsur/skinsur trimmed past [0,1])
+                        base_proj = SurfaceUVProjector(bss, grid_n=13)
+                        node_to_vid_e: dict[int, int] = {}
+                        uv_nodes_e: dict[int, Vec2] = {}
+                        node_loops_e: list[list[int]] = []
+                        nid_e = 0
+                        for lp in loops:
+                            n_lp_e: list[int] = []
+                            prev_u: float | None = None
+                            for vid in lp:
+                                pt = local_verts[vid]
+                                s_par = _v_dot(_v_sub(pt, p0_ref), dv_ext) * inv_dv2
+                                pt_base = _v_sub(pt, _v_scale(dv_ext, s_par))
+                                hint_uv = (prev_u, bss.v_min) if prev_u is not None else None
+                                u_par, _ = base_proj.project(pt_base, hint=hint_uv)
+                                prev_u = u_par
+                                node_to_vid_e[nid_e] = vid
+                                uv_nodes_e[nid_e] = (u_par, s_par)
+                                n_lp_e.append(nid_e)
+                                nid_e += 1
+                            node_loops_e.append(n_lp_e)
+                        if len(node_loops_e) == 1:
+                            lp0_e = node_loops_e[0]
+                            s_all = [uv_nodes_e[nd][1] for nd in lp0_e]
+                            s_lo, s_hi = min(s_all), max(s_all)
+                            tol_s = 1e-3 * max(1.0, s_hi - s_lo)
+                            c_lo = sorted(
+                                [nd for nd in lp0_e if abs(uv_nodes_e[nd][1] - s_lo) <= tol_s],
+                                key=lambda nd: uv_nodes_e[nd][0],
+                            )
+                            c_hi = sorted(
+                                [nd for nd in lp0_e if abs(uv_nodes_e[nd][1] - s_hi) <= tol_s],
+                                key=lambda nd: uv_nodes_e[nd][0],
+                            )
+                            if len(c_lo) >= 2 and len(c_hi) >= 2 and len(c_lo) + len(c_hi) == len(lp0_e):
+                                ib, it = 0, 0
+                                while ib < len(c_lo) - 1 or it < len(c_hi) - 1:
+                                    if ib == len(c_lo) - 1:
+                                        a, b, c = c_lo[ib], c_hi[it + 1], c_hi[it]
+                                        it += 1
+                                    elif (
+                                        it == len(c_hi) - 1
+                                        or uv_nodes_e[c_lo[ib + 1]][0] <= uv_nodes_e[c_hi[it + 1]][0]
+                                    ):
+                                        a, b, c = c_lo[ib], c_lo[ib + 1], c_hi[it]
+                                        ib += 1
+                                    else:
+                                        a, b, c = c_lo[ib], c_hi[it + 1], c_hi[it]
+                                        it += 1
+                                    v0, v1, v2 = node_to_vid_e[a], node_to_vid_e[b], node_to_vid_e[c]
+                                    if len({v0, v1, v2}) == 3:
+                                        um = (uv_nodes_e[a][0] + uv_nodes_e[b][0] + uv_nodes_e[c][0]) / 3.0
+                                        _emit_tri(
+                                            v0, v1, v2, _v_scale(eval_bspline_surface_normal(bss, um, bss.v_min), sign)
+                                        )
+                                continue
+                        outer_i = max(
+                            range(len(node_loops_e)),
+                            key=lambda i: abs(_signed_area_2d([uv_nodes_e[v] for v in node_loops_e[i]])),
+                        )
+                        outer_e = node_loops_e[outer_i]
+                        holes_e = [node_loops_e[i] for i in range(len(node_loops_e)) if i != outer_i]
+                        comb_e = _bridge_holes_2d(outer_e, holes_e, uv_nodes_e) if holes_e else outer_e
+                        tris_e = _ear_clip_2d(comb_e, uv_nodes_e)
+                        for a, b, c in tris_e:
+                            for nd in (a, b, c):
+                                if nd not in node_to_vid_e:
+                                    uu, ss = uv_nodes_e[nd]
+                                    pt3 = _v_add(eval_bspline_surface(bss, uu, bss.v_min), _v_scale(dv_ext, ss))
+                                    node_to_vid_e[nd] = _alloc_vert(pt3)
+                            v0, v1, v2 = node_to_vid_e[a], node_to_vid_e[b], node_to_vid_e[c]
+                            if len({v0, v1, v2}) == 3:
+                                um = (uv_nodes_e[a][0] + uv_nodes_e[b][0] + uv_nodes_e[c][0]) / 3.0
+                                _emit_tri(v0, v1, v2, _v_scale(eval_bspline_surface_normal(bss, um, bss.v_min), sign))
+                        continue
+
                 proj = SurfaceUVProjector(bss, grid_n=13)
                 u_span = max(1e-9, bss.u_max - bss.u_min)
                 v_span = max(1e-9, bss.v_max - bss.v_min)
@@ -2621,29 +2905,52 @@ def tessellate_acis_model(
             else:
                 warnings.append(f"Unsupported surface type '{stype}' on face ${fid} (skipped cleanly).")
 
-        # Apply body transform & units scaling, append to combined mesh
-        base_offset = len(all_vertices)
+        # Apply body transform & units scaling, append to target mesh chunk
+        out_verts = all_vertices if target_verts is None else target_verts
+        out_faces = all_faces if target_faces is None else target_faces
+        base_offset = len(out_verts)
         for pt in local_verts:
-            all_vertices.append(_apply_transform(pt, mat, trans, scale, units_mm))
+            out_verts.append(_apply_transform(pt, mat, trans, scale, units_mm))
         for i0, i1, i2 in local_faces:
             if flip_winding:
-                all_faces.append((base_offset + i0, base_offset + i2, base_offset + i1))
+                out_faces.append((base_offset + i0, base_offset + i2, base_offset + i1))
             else:
-                all_faces.append((base_offset + i0, base_offset + i1, base_offset + i2))
+                out_faces.append((base_offset + i0, base_offset + i1, base_offset + i2))
 
     body_ids = _collect_bodies()
     if not body_ids:
         warnings.append("No ACIS body entity found in model.")
 
+    body_chunks: list[tuple[list[Vec3], list[tuple[int, int, int]]]] = []
     for bid in body_ids:
         brec = model.records[bid]
         tref = _find_ref_by_type(model, brec, "transform")
         mat, trans, scale, reflect = _extract_transform(model, tref)
         lump_head = _find_ref_by_type(model, brec, "lump")
+        bv: list[Vec3] = []
+        bf: list[tuple[int, int, int]] = []
         for lid in _walk_linked(lump_head, "lump", next_ref_slot=0):
             shell_head = _find_ref_by_type(model, model.records[lid], "shell")
             for sid in _walk_linked(shell_head, "shell", next_ref_slot=0):
-                _tessellate_shell(sid, mat, trans, scale, flip_winding=reflect)
+                _tessellate_shell(sid, mat, trans, scale, flip_winding=reflect, target_verts=bv, target_faces=bf)
+        if bf:
+            body_chunks.append((bv, bf))
+
+    selected_chunks = body_chunks
+    if entity_type == "3DSOLID" and len(body_chunks) > 1:
+        watertight_chunks = [
+            chunk
+            for chunk in body_chunks
+            if compute_mesh_diagnostics(chunk[0], chunk[1], is_open_sheet=False).is_watertight_manifold
+        ]
+        if watertight_chunks and len(watertight_chunks) < len(body_chunks):
+            selected_chunks = watertight_chunks
+
+    for bv, bf in selected_chunks:
+        base_off = len(all_vertices)
+        all_vertices.extend(bv)
+        for i0, i1, i2 in bf:
+            all_faces.append((base_off + i0, base_off + i1, base_off + i2))
 
     is_open_sheet = entity_type in {
         "REGION",

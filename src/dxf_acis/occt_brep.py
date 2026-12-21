@@ -32,6 +32,7 @@ from .mesh import (
     _payload_floats_and_vecs,
     _payload_refs,
     _plane_basis,
+    _resolve_vertex_positions,
     _sense_is_forward,
     _strip_entity_header,
     _v_add,
@@ -47,8 +48,10 @@ from .mesh import (
     parse_acis_sat,
 )
 from .nurbs import (
+    _detect_linear_v_extrusion,
     build_acis_subtype_table,
     eval_bspline_curve,
+    extract_skinsur_linear_ellipse,
     parse_acis_bspline_curve,
     parse_acis_bspline_surface,
 )
@@ -156,6 +159,7 @@ def build_occt_shape_from_model(
     # so callers that need DXF-consistent coordinates pass apply_header_units=False.
     units_mm = float(model.header.units_scale_mm or 1.0) if apply_header_units else 1.0
     subtype_table = build_acis_subtype_table(model.records)
+    resolved_pts = _resolve_vertex_positions(model, subtype_table)
 
     def _matches_type(et: str, expected_type: str) -> bool:
         if expected_type == "coedge":
@@ -186,6 +190,8 @@ def build_occt_shape_from_model(
         return out
 
     def _get_point(v_rec_id: int) -> tuple[float, float, float]:
+        if v_rec_id in resolved_pts:
+            return resolved_pts[v_rec_id]
         vrec = model.records[v_rec_id]
         pt_ref = _find_ref_by_type(model, vrec, "point")
         assert pt_ref is not None
@@ -797,34 +803,89 @@ def build_occt_shape_from_model(
                 if bss is None:
                     warnings.append(f"OCCT: spline-surface ${surf_id} missing bs3_surface.")
                     continue
-                nv = len(bss.poles)
-                nu = len(bss.poles[0])
-                arr_p = TColgp_Array2OfPnt(1, nu, 1, nv)
-                for iu in range(nu):
-                    for iv in range(nv):
-                        arr_p.SetValue(iu + 1, iv + 1, _gp_pnt(bss.poles[iv][iu]))
-                arr_uk = TColStd_Array1OfReal(1, len(bss.u_distinct))
-                arr_um = TColStd_Array1OfInteger(1, len(bss.u_distinct))
-                for i_k, (kv, mv) in enumerate(zip(bss.u_distinct, bss.u_occt_mults), 1):
-                    arr_uk.SetValue(i_k, float(kv))
-                    arr_um.SetValue(i_k, int(mv))
-                arr_vk = TColStd_Array1OfReal(1, len(bss.v_distinct))
-                arr_vm = TColStd_Array1OfInteger(1, len(bss.v_distinct))
-                for i_k, (kv, mv) in enumerate(zip(bss.v_distinct, bss.v_occt_mults), 1):
-                    arr_vk.SetValue(i_k, float(kv))
-                    arr_vm.SetValue(i_k, int(mv))
-                if bss.rational:
-                    arr_w = TColStd_Array2OfReal(1, nu, 1, nv)
+                lin_ell = extract_skinsur_linear_ellipse(s_rec.tokens, subtype_table)
+                lin_ext = _detect_linear_v_extrusion(bss)
+                extrapolated_v = False
+                if lin_ext is not None and wires:
+                    from OCP.Bnd import Bnd_Box
+                    from OCP.BRepBndLib import BRepBndLib
+
+                    dv_ext, dv_len = lin_ext
+                    p0_ref = bss.poles[0][0]
+                    inv_dv2 = 1.0 / (dv_len * dv_len)
+                    bx = Bnd_Box()
+                    for w in wires:
+                        BRepBndLib.Add_s(w, bx)
+                    x0, y0, z0, x1, y1, z1 = bx.Get()
+                    corners = [(cx, cy, cz) for cx in (x0, x1) for cy in (y0, y1) for cz in (z0, z1)]
+                    s_vals = [_v_dot(_v_sub(c, p0_ref), dv_ext) * inv_dv2 for c in corners]
+                    if min(s_vals) < -1e-3 or max(s_vals) > 1.0 + 1e-3:
+                        extrapolated_v = True
+
+                if lin_ell is not None and extrapolated_v:
+                    from OCP.Geom import Geom_SurfaceOfLinearExtrusion
+
+                    c0_e, n0_e, m0_e, r_ratio_e, dv_e = lin_ell
+                    r_maj_e = _v_len(m0_e)
+                    r_min_e = r_maj_e * r_ratio_e
+                    minor_e = _v_scale(_v_cross(n0_e, m0_e), r_ratio_e)
+                    if abs(r_ratio_e - 1.0) <= 1e-6:
+                        g_base = Geom_Circle(gp_Circ(_gp_ax2(c0_e, n0_e, m0_e), r_maj_e))
+                    elif r_maj_e >= r_min_e:
+                        g_base = Geom_Ellipse(gp_Elips(_gp_ax2(c0_e, n0_e, m0_e), r_maj_e, r_min_e))
+                    else:
+                        g_base = Geom_Ellipse(gp_Elips(_gp_ax2(c0_e, n0_e, minor_e), r_min_e, r_maj_e))
+                    gsurf = Geom_SurfaceOfLinearExtrusion(g_base, _gp_dir(dv_e))
+                elif lin_ext is not None and extrapolated_v:
+                    from OCP.Geom import Geom_SurfaceOfLinearExtrusion
+
+                    dv_ext, _ = lin_ext
+                    nu = len(bss.poles[0])
+                    arr_p1 = TColgp_Array1OfPnt(1, nu)
+                    for iu in range(nu):
+                        arr_p1.SetValue(iu + 1, _gp_pnt(bss.poles[0][iu]))
+                    arr_uk1 = TColStd_Array1OfReal(1, len(bss.u_distinct))
+                    arr_um1 = TColStd_Array1OfInteger(1, len(bss.u_distinct))
+                    for i_k, (kv, mv) in enumerate(zip(bss.u_distinct, bss.u_occt_mults), 1):
+                        arr_uk1.SetValue(i_k, float(kv))
+                        arr_um1.SetValue(i_k, int(mv))
+                    if bss.rational:
+                        arr_w1 = TColStd_Array1OfReal(1, nu)
+                        for iu in range(nu):
+                            arr_w1.SetValue(iu + 1, float(bss.weights[0][iu]))
+                        u_curve = Geom_BSplineCurve(arr_p1, arr_w1, arr_uk1, arr_um1, bss.u_degree, False)
+                    else:
+                        u_curve = Geom_BSplineCurve(arr_p1, arr_uk1, arr_um1, bss.u_degree, False)
+                    gsurf = Geom_SurfaceOfLinearExtrusion(u_curve, _gp_dir(dv_ext))
+                else:
+                    nv = len(bss.poles)
+                    nu = len(bss.poles[0])
+                    arr_p = TColgp_Array2OfPnt(1, nu, 1, nv)
                     for iu in range(nu):
                         for iv in range(nv):
-                            arr_w.SetValue(iu + 1, iv + 1, float(bss.weights[iv][iu]))
-                    gsurf = Geom_BSplineSurface(
-                        arr_p, arr_w, arr_uk, arr_vk, arr_um, arr_vm, bss.u_degree, bss.v_degree, False, False
-                    )
-                else:
-                    gsurf = Geom_BSplineSurface(
-                        arr_p, arr_uk, arr_vk, arr_um, arr_vm, bss.u_degree, bss.v_degree, False, False
-                    )
+                            arr_p.SetValue(iu + 1, iv + 1, _gp_pnt(bss.poles[iv][iu]))
+                    arr_uk = TColStd_Array1OfReal(1, len(bss.u_distinct))
+                    arr_um = TColStd_Array1OfInteger(1, len(bss.u_distinct))
+                    for i_k, (kv, mv) in enumerate(zip(bss.u_distinct, bss.u_occt_mults), 1):
+                        arr_uk.SetValue(i_k, float(kv))
+                        arr_um.SetValue(i_k, int(mv))
+                    arr_vk = TColStd_Array1OfReal(1, len(bss.v_distinct))
+                    arr_vm = TColStd_Array1OfInteger(1, len(bss.v_distinct))
+                    for i_k, (kv, mv) in enumerate(zip(bss.v_distinct, bss.v_occt_mults), 1):
+                        arr_vk.SetValue(i_k, float(kv))
+                        arr_vm.SetValue(i_k, int(mv))
+                    if bss.rational:
+                        arr_w = TColStd_Array2OfReal(1, nu, 1, nv)
+                        for iu in range(nu):
+                            for iv in range(nv):
+                                arr_w.SetValue(iu + 1, iv + 1, float(bss.weights[iv][iu]))
+                        gsurf = Geom_BSplineSurface(
+                            arr_p, arr_w, arr_uk, arr_vk, arr_um, arr_vm, bss.u_degree, bss.v_degree, False, False
+                        )
+                    else:
+                        gsurf = Geom_BSplineSurface(
+                            arr_p, arr_uk, arr_vk, arr_um, arr_vm, bss.u_degree, bss.v_degree, False, False
+                        )
             else:
                 warnings.append(f"OCCT: unsupported surface '{stype}' on face ${fid}.")
                 continue
@@ -1120,6 +1181,11 @@ def build_occt_shape_from_model(
             warnings=warnings,
         )
 
+    if entity_type == "3DSOLID" and len(built_shapes) > 1:
+        solid_shapes = [s for s in built_shapes if TopExp_Explorer(s, TopAbs_SOLID).More()]
+        if solid_shapes and len(solid_shapes) < len(built_shapes):
+            built_shapes = solid_shapes
+
     if len(built_shapes) == 1:
         final_shape = _ensure_positive_solid_orientation(built_shapes[0])
     else:
@@ -1141,9 +1207,12 @@ def build_occt_shape_from_model(
     valid = bool(BRepCheck_Analyzer(final_shape).IsValid())
     vol = 0.0
     if has_solid:
-        props = GProp_GProps()
-        BRepGProp.VolumeProperties_s(final_shape, props)
-        vol = abs(float(props.Mass()))
+        exp_vol = TopExp_Explorer(final_shape, TopAbs_SOLID)
+        while exp_vol.More():
+            props = GProp_GProps()
+            BRepGProp.VolumeProperties_s(exp_vol.Current(), props, 1e-7)
+            vol += abs(float(props.Mass()))
+            exp_vol.Next()
 
     return OCCTSolidResult(
         name=name,
@@ -1259,9 +1328,12 @@ def dxf_to_occt_shapes(
             valid = bool(BRepCheck_Analyzer(placed_shape).IsValid())
             vol = 0.0
             if has_solid:
-                props = GProp_GProps()
-                BRepGProp.VolumeProperties_s(placed_shape, props)
-                vol = abs(float(props.Mass()))
+                exp_vol = TopExp_Explorer(placed_shape, TopAbs_SOLID)
+                while exp_vol.More():
+                    props = GProp_GProps()
+                    BRepGProp.VolumeProperties_s(exp_vol.Current(), props, 1e-7)
+                    vol += abs(float(props.Mass()))
+                    exp_vol.Next()
             results.append(
                 OCCTSolidResult(
                     name=lm.name,

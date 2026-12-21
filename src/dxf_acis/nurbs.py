@@ -738,6 +738,79 @@ def _in_circumcircle(a: Vec2, b: Vec2, c: Vec2, d: Vec2) -> bool:
     return det > 1e-12
 
 
+def _detect_linear_v_extrusion(bss: AcisBSplineSurface) -> tuple[Vec3, float] | None:
+    """Return (dv, |dv|) when a bs3_surface is strictly linear along its v axis."""
+    nv = len(bss.poles)
+    if nv < 2 or not bss.poles[0]:
+        return None
+    nu = len(bss.poles[0])
+    if nu < 2:
+        return None
+    p00 = bss.poles[0][0]
+    p10 = bss.poles[-1][0]
+    dv = (p10[0] - p00[0], p10[1] - p00[1], p10[2] - p00[2])
+    dv_len = _v_len(dv)
+    if dv_len <= 1e-9:
+        return None
+    tol = max(1e-6, 1e-4 * dv_len)
+    for iu in range(nu):
+        a = bss.poles[0][iu]
+        b = bss.poles[-1][iu]
+        col = (b[0] - a[0], b[1] - a[1], b[2] - a[2])
+        if _v_len((col[0] - dv[0], col[1] - dv[1], col[2] - dv[2])) > tol:
+            return None
+        for iv in range(1, nv - 1):
+            t = iv / float(nv - 1)
+            exp = (a[0] + t * dv[0], a[1] + t * dv[1], a[2] + t * dv[2])
+            if _v_len(_v_sub(bss.poles[iv][iu], exp)) > tol:
+                return None
+    return dv, dv_len
+
+
+def extract_skinsur_linear_ellipse(
+    rec_tokens: list[Any],
+    subtype_table: list[list[Any]],
+) -> tuple[Vec3, Vec3, Vec3, float, Vec3] | None:
+    """Return (center, normal, major, ratio, dv) for a skinsur translating one ellipse along dv."""
+    inner = extract_top_subtype(rec_tokens, subtype_table)
+    if not inner or _tok_name(inner[0]) != "skinsur":
+        return None
+    ellipses: list[tuple[Vec3, Vec3, Vec3, float]] = []
+    i = 0
+    n = len(inner)
+    while i < n:
+        if _tok_name(inner[i]) == "ellipse" and i + 10 < n:
+            nums: list[float] = []
+            j = i + 1
+            while j < n and len(nums) < 10:
+                if _is_num(inner[j]):
+                    nums.append(float(inner[j]))
+                    j += 1
+                else:
+                    break
+            if len(nums) == 10:
+                ellipses.append(
+                    (
+                        (nums[0], nums[1], nums[2]),
+                        _v_norm((nums[3], nums[4], nums[5])),
+                        (nums[6], nums[7], nums[8]),
+                        abs(nums[9]),
+                    )
+                )
+                i = j
+                continue
+        i += 1
+    if len(ellipses) != 2:
+        return None
+    (c0, n0, m0, r0), (c1, n1, m1, r1) = ellipses
+    dv = (c1[0] - c0[0], c1[1] - c0[1], c1[2] - c0[2])
+    if _v_len(dv) <= 1e-9:
+        return None
+    if _v_len(_v_sub(n0, n1)) > 1e-5 or _v_len(_v_sub(m0, m1)) > 1e-4 or abs(r0 - r1) > 1e-5:
+        return None
+    return c0, n0, m0, r0, dv
+
+
 def refine_uv_triangulation(
     base_tris: list[tuple[int, int, int]],
     uv_map: dict[int, Vec2],

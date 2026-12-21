@@ -2132,8 +2132,17 @@ def tessellate_acis_model(
                     if z1 < z0:
                         r0_sorted, r1_sorted = r1_sorted, r0_sorted
                     n_ring = len(r0_sorted)
-                    p0 = local_verts[r0_sorted[0]]
-                    shift = min(range(n_ring), key=lambda s: _v_len(_v_sub(local_verts[r1_sorted[s]], p0)))
+
+                    def _ang_cone(
+                        _vid: int, _root: Vec3 = root, _u: Vec3 = u_ax, _v: Vec3 = v_ax, _rt: float = ratio
+                    ) -> float:
+                        _rel = _v_sub(local_verts[_vid], _root)
+                        return math.atan2(_v_dot(_rel, _v) / _rt, _v_dot(_rel, _u))
+
+                    # Pair the rings by angle around the axis. Pairing them by nearest
+                    # distance twists the strip when one ring is a slanted ellipse (sweep mitre).
+                    _a0 = _ang_cone(r0_sorted[0])
+                    shift = min(range(n_ring), key=lambda s: abs(_wrap_pi(_ang_cone(r1_sorted[s]) - _a0)))
                     r1_aligned = r1_sorted[shift:] + r1_sorted[:shift]
                     for k in range(n_ring):
                         kn = (k + 1) % n_ring
@@ -2153,7 +2162,15 @@ def tessellate_acis_model(
                     tol = 1e-4 * max(1.0, z_max - z_min)
                     top_vids = [v for v, zv in zip(lp, zs) if abs(zv - z_max) <= tol]
                     bot_vids = [v for v, zv in zip(lp, zs) if abs(zv - z_min) <= tol]
-                    if len(top_vids) == 1 and len(bot_vids) >= 3:
+
+                    def _on_axis(_vid: int, _root: Vec3 = root, _axis: Vec3 = axis, _r: float = maj_len) -> bool:
+                        # a single highest / lowest vertex is an apex only if it lies on the axis.
+                        # Otherwise it is just the top of a wavy trimming curve and the fan would be wrong.
+                        _rel = _v_sub(local_verts[_vid], _root)
+                        _rad = _v_sub(_rel, _v_scale(_axis, _v_dot(_rel, _axis)))
+                        return _v_len(_rad) <= 1e-6 * max(1.0, _r)
+
+                    if len(top_vids) == 1 and len(bot_vids) >= 3 and _on_axis(top_vids[0]):
                         apex_v = top_vids[0]
                         _, base_sorted = _ring_sorted(bot_vids)
                         for k in range(len(base_sorted)):
@@ -2163,7 +2180,7 @@ def tessellate_acis_model(
                                 _v_add(_v_add(local_verts[v0], local_verts[v1]), local_verts[apex_v]), 1.0 / 3.0
                             )
                             _emit_tri(v0, v1, apex_v, _cone_expected_n(mid))
-                    elif len(bot_vids) == 1 and len(top_vids) >= 3:
+                    elif len(bot_vids) == 1 and len(top_vids) >= 3 and _on_axis(bot_vids[0]):
                         apex_v = bot_vids[0]
                         _, base_sorted = _ring_sorted(top_vids)
                         for k in range(len(base_sorted)):

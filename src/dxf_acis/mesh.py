@@ -2481,6 +2481,59 @@ def tessellate_acis_model(
             else:
                 local_faces.append((v0, v1, v2))
 
+        def _emit_oriented(items: list[tuple[int, int, int, Vec3]]) -> None:
+            """Emit the triangles of one smooth face with a consistent winding.
+
+            The expected normal of a triangle is the surface normal at the centroid of its (u, v) nodes. Near the
+            apex of a cone or across the seam of a periodic surface that centroid can lie on the opposite side of the
+            surface, and the triangle is wound inward. So the winding is propagated over shared edges from the
+            triangle whose own normal agrees best with the surface, and a connected patch is flipped as a whole when
+            the surface normals say, on balance, that it faces inward.
+            """
+            tris = [(a, b, c) for a, b, c, _n in items if len({a, b, c}) == 3]
+            exp = [n for a, b, c, n in items if len({a, b, c}) == 3]
+            if not tris:
+                return
+            agree = [
+                _v_dot(_tri_normal(local_verts[a], local_verts[b], local_verts[c]), n)
+                for (a, b, c), n in zip(tris, exp)
+            ]
+            e2t: dict[tuple[int, int], list[int]] = {}
+            for i, (a, b, c) in enumerate(tris):
+                for p, q in ((a, b), (b, c), (c, a)):
+                    e2t.setdefault((p, q) if p < q else (q, p), []).append(i)
+            state = [0] * len(tris)  # +1: keep the listed order, -1: reverse it
+            comps: list[list[int]] = []
+            for seed in sorted(range(len(tris)), key=lambda i: -abs(agree[i])):
+                if state[seed]:
+                    continue
+                state[seed] = 1 if agree[seed] >= 0.0 else -1
+                comp = [seed]
+                stack = [seed]
+                while stack:
+                    t0 = stack.pop()
+                    a, b, c = tris[t0]
+                    if state[t0] < 0:
+                        b, c = c, b
+                    for p, q in ((a, b), (b, c), (c, a)):  # directed edges of t0 as emitted
+                        nb = e2t[(p, q) if p < q else (q, p)]
+                        if len(nb) != 2:
+                            continue
+                        u = nb[0] if nb[1] == t0 else nb[1]
+                        if state[u]:
+                            continue
+                        ua, ub, uc = tris[u]
+                        # u must run along this edge the other way round (q -> p)
+                        state[u] = 1 if (q, p) in ((ua, ub), (ub, uc), (uc, ua)) else -1
+                        comp.append(u)
+                        stack.append(u)
+                comps.append(comp)
+            for comp in comps:
+                flip = -1 if sum(state[i] * agree[i] for i in comp) < 0.0 else 1
+                for i in comp:
+                    a, b, c = tris[i]
+                    local_faces.append((a, c, b) if state[i] * flip < 0 else (a, b, c))
+
         _face_marks: list[tuple[int, int]] = []  # (face id, index of its first triangle)
         for fid in face_ids:
             _face_marks.append((fid, len(local_faces)))
@@ -3011,6 +3064,7 @@ def tessellate_acis_model(
                                 for _i in range(len(lp_)):
                                     _a, _b = lp_[_i], lp_[(_i + 1) % len(lp_)]
                                     _locked.add((_a, _b) if _a < _b else (_b, _a))
+                            _cap_items: list[tuple[int, int, int, Vec3]] = []
                             for _a, _b, _c2 in _refine_sag(
                                 _t0,
                                 _uvm,
@@ -3023,7 +3077,8 @@ def tessellate_acis_model(
                                 _mid = _v_scale(
                                     _v_add(_v_add(local_verts[_a], local_verts[_b]), local_verts[_c2]), 1.0 / 3.0
                                 )
-                                _emit_tri(_a, _b, _c2, _v_scale(_v_sub(_mid, center), sign))
+                                _cap_items.append((_a, _b, _c2, _v_scale(_v_sub(_mid, center), sign)))
+                            _emit_oriented(_cap_items)
                             continue
                 if loops:
                     # Single planar circular cut loop on a sphere: stitch exact boundary loop rings up to cap apex
@@ -3610,6 +3665,7 @@ def tessellate_acis_model(
                         axis_idx = 1
                     if len(c_lo) >= 2 and len(c_hi) >= 2 and len(c_lo) + len(c_hi) == len(lp0):
                         ib, it = 0, 0
+                        strip_items: list[tuple[int, int, int, Vec3]] = []
                         while ib < len(c_lo) - 1 or it < len(c_hi) - 1:
                             if ib == len(c_lo) - 1:
                                 a, b, c = c_lo[ib], c_hi[it + 1], c_hi[it]
@@ -3628,7 +3684,10 @@ def tessellate_acis_model(
                             if len({v0, v1, v2}) == 3:
                                 um = (uv_nodes[a][0] + uv_nodes[b][0] + uv_nodes[c][0]) / 3.0
                                 vm = (uv_nodes[a][1] + uv_nodes[b][1] + uv_nodes[c][1]) / 3.0
-                                _emit_tri(v0, v1, v2, _v_scale(eval_bspline_surface_normal(bss, um, vm), sign))
+                                strip_items.append(
+                                    (v0, v1, v2, _v_scale(eval_bspline_surface_normal(bss, um, vm), sign))
+                                )
+                        _emit_oriented(strip_items)
                         continue
 
                 # If a closed periodic loop runs around the pole of a hemisphere or cylinder with 1 loop at v=const,
@@ -3743,6 +3802,7 @@ def tessellate_acis_model(
                 else:
                     final_tris = base_tris
 
+                spline_items: list[tuple[int, int, int, Vec3]] = []
                 for a, b, c in final_tris:
                     for nd in (a, b, c):
                         if nd not in node_to_vid:
@@ -3754,7 +3814,8 @@ def tessellate_acis_model(
                     um = (uv_nodes[a][0] + uv_nodes[b][0] + uv_nodes[c][0]) / 3.0
                     vm = (uv_nodes[a][1] + uv_nodes[b][1] + uv_nodes[c][1]) / 3.0
                     exp_n = _v_scale(eval_bspline_surface_normal(bss, um, vm), sign)
-                    _emit_tri(v0, v1, v2, exp_n)
+                    spline_items.append((v0, v1, v2, exp_n))
+                _emit_oriented(spline_items)
 
             else:
                 warnings.append(f"Unsupported surface type '{stype}' on face ${fid} (skipped cleanly).")

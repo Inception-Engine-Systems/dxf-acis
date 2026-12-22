@@ -3502,18 +3502,62 @@ def tessellate_acis_model(
                         )
                         outer_e = node_loops_e[outer_i]
                         holes_e = [node_loops_e[i] for i in range(len(node_loops_e)) if i != outer_i]
-                        comb_e = _bridge_holes_2d(outer_e, holes_e, uv_nodes_e) if holes_e else outer_e
-                        tris_e = _ear_clip_2d(comb_e, uv_nodes_e)
+                        tris_e = _triangulate_loops_2d(outer_e, holes_e, uv_nodes_e) or []
+
+                        def _extended_point(uu: float, ss: float, _bss: Any = bss, _dv: Vec3 = dv_ext) -> Vec3:
+                            return _v_add(eval_bspline_surface(_bss, uu, _bss.v_min), _v_scale(_dv, ss))
+
+                        if tris_e and _SAG_REL_SPLINE > 0.0:
+                            # The boundary-only triangles cut straight across a surface that bends in u: they were
+                            # 1 % too large on extruded walls, and a volume 0.1 % small. Refine them onto the extended
+                            # surface like every other spline face.
+                            pos_e = {nd: local_verts[node_to_vid_e[nd]] for lp_e in node_loops_e for nd in lp_e}
+                            locked_e: set[tuple[int, int]] = set()
+                            for lp_e in node_loops_e:
+                                for i_e in range(len(lp_e)):
+                                    a_e, b_e = lp_e[i_e], lp_e[(i_e + 1) % len(lp_e)]
+                                    locked_e.add((a_e, b_e) if a_e < b_e else (b_e, a_e))
+                            xs_e = list(pos_e.values())
+                            diag_e = _v_len(
+                                (
+                                    max(p[0] for p in xs_e) - min(p[0] for p in xs_e),
+                                    max(p[1] for p in xs_e) - min(p[1] for p in xs_e),
+                                    max(p[2] for p in xs_e) - min(p[2] for p in xs_e),
+                                )
+                            )
+                            box_e = [nid_e]
+
+                            def _alloc_e(
+                                _p: Vec3, _uv: Vec2, _box: list[int] = box_e, _n2v: dict[int, int] = node_to_vid_e
+                            ) -> int:
+                                _id = _box[0]
+                                _box[0] += 1
+                                _n2v[_id] = _alloc_vert(_p)
+                                return _id
+
+                            tris_e = _refine_sag(
+                                tris_e,
+                                uv_nodes_e,
+                                pos_e,
+                                locked_e,
+                                _extended_point,
+                                _alloc_e,
+                                max(_SAG_REL_SPLINE * diag_e, 1e-12),
+                                max(_MAX_FACE_TRIS_SPLINE, 2 * len(tris_e)),
+                            )
+                        ext_items: list[tuple[int, int, int, Vec3]] = []
                         for a, b, c in tris_e:
                             for nd in (a, b, c):
                                 if nd not in node_to_vid_e:
                                     uu, ss = uv_nodes_e[nd]
-                                    pt3 = _v_add(eval_bspline_surface(bss, uu, bss.v_min), _v_scale(dv_ext, ss))
-                                    node_to_vid_e[nd] = _alloc_vert(pt3)
+                                    node_to_vid_e[nd] = _alloc_vert(_extended_point(uu, ss))
                             v0, v1, v2 = node_to_vid_e[a], node_to_vid_e[b], node_to_vid_e[c]
                             if len({v0, v1, v2}) == 3:
                                 um = (uv_nodes_e[a][0] + uv_nodes_e[b][0] + uv_nodes_e[c][0]) / 3.0
-                                _emit_tri(v0, v1, v2, _v_scale(eval_bspline_surface_normal(bss, um, bss.v_min), sign))
+                                ext_items.append(
+                                    (v0, v1, v2, _v_scale(eval_bspline_surface_normal(bss, um, bss.v_min), sign))
+                                )
+                        _emit_oriented(ext_items)
                         continue
 
                 proj = SurfaceUVProjector(bss, grid_n=13)
